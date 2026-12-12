@@ -1,0 +1,10 @@
+{
+  "threshold": 0.45,
+  "sklearn_version": "1.6.1",
+  "train_rows": 613,
+  "train_attacks": 232,
+  "cv_best_f1": 0.864,
+  "test_precision": 0.98,
+  "test_recall": 0.8,
+  "test_f1": 0.881
+}
