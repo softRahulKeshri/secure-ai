@@ -1,9 +1,13 @@
 """System endpoints."""
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
+from sqlalchemy import text
+from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.schemas.system import HealthResponse
+from app.core.errors import AppError
+from app.db.session import get_db
+from app.schemas.system import DatabaseHealthResponse, HealthResponse
 
 router = APIRouter(tags=["system"])
 
@@ -18,3 +22,13 @@ def health() -> HealthResponse:
         version=settings.app_version,
         environment=settings.environment,
     )
+
+
+@router.get("/health/db", response_model=DatabaseHealthResponse)
+def database_health(db: Session = Depends(get_db)) -> DatabaseHealthResponse:
+    """Can the app reach the database? Runs the smallest possible query."""
+    try:
+        db.execute(text("SELECT 1"))
+    except Exception as exc:
+        raise AppError(503, "database_down", "The database is not reachable.") from exc
+    return DatabaseHealthResponse(status="ok", database="reachable")
