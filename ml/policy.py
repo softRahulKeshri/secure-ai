@@ -113,11 +113,16 @@ def screen(text):
             "notices": [],
             "log_reasons": [f"error: {type(exc).__name__}"],
             "masked_text": None,
+            "pii_types": [],
+            "injection_score": None,
         }
 
     # A blocked message is never passed on, not even masked
     decision["masked_text"] = masked if decision["action"] == ALLOW else None
-    return decision
+    # For the logs and the admin dashboard only, never for the user
+    decision["pii_types"] = sorted(set(pii_types))
+    decision["injection_score"] = score
+    return decision   
 
 
 if __name__ == "__main__":

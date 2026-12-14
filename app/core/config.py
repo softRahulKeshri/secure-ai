@@ -31,6 +31,9 @@ class Settings(BaseSettings):
     otp_resend_seconds: int = 60
     otp_daily_limit: int = 10
 
+    # Chat
+    chat_history_turns: int = Field(default=3, ge=0, le=10)  # earlier Q&A pairs sent as context
+
     # Email: "console" prints emails to the log (development), "smtp" really sends them
     email_backend: Literal["console", "smtp"] = "console"
     smtp_host: str = "smtp.gmail.com"
