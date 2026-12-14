@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Dome: deployment plan</title>
+<style>
+  :root { --ink: #242424; --muted: #616161; --line: #E0E0E0; --bg: #FAFAFA; --brand: #0F6CBD; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.55 "Segoe UI", -apple-system, BlinkMacSystemFont, system-ui, sans-serif; }
+  main { max-width: 1120px; margin: 0 auto; padding: 40px 24px 96px; }
+  h1 { font-size: 32px; line-height: 1.2; margin: 0 0 8px; font-weight: 600; }
+  h2 { font-size: 24px; margin: 64px 0 12px; font-weight: 600; padding-top: 20px; border-top: 1px solid var(--line); }
+  h3 { font-size: 18px; margin: 28px 0 8px; font-weight: 600; }
+  p, li { max-width: 78ch; }
+  a { color: var(--brand); }
+  code { font: 13px "Cascadia Code", ui-monospace, Menlo, monospace; background: #F0F0F0; padding: 1px 5px; border-radius: 4px; }
+  .lead { font-size: 18px; color: var(--muted); max-width: 70ch; }
+  nav { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 14px; margin-top: 16px; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; margin: 10px 0; background: #fff; }
+  th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-weight: 600; color: var(--muted); background: #F5F5F5; }
+  figure { margin: 18px 0 8px; }
+  figure img { width: 100%; display: block; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+  figcaption { font-size: 14px; color: var(--muted); margin-top: 8px; max-width: 95ch; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  pre { background: #1F1F1F; color: #E6E6E6; padding: 16px; border-radius: 8px; overflow-x: auto; font: 13px/1.55 "Cascadia Code", ui-monospace, Menlo, monospace; }
+  pre .c { color: #8A9AAA; }
+  .note { background: #EBF3FC; border-left: 3px solid var(--brand); padding: 10px 16px; max-width: 90ch; }
+  .warn { background: #FFF9F5; border-left: 3px solid #DA3B01; padding: 10px 16px; max-width: 90ch; }
+  @media (max-width: 800px) { .pair { grid-template-columns: 1fr; } }
+  pre.chart { background:#fff; color:var(--ink); border:1px solid var(--line); font: 13px/1.2 Menlo, Consolas, monospace; }
+  .divider { margin:64px 0 0; padding:10px 16px; background:#FFF4CE; border:1px solid #F2D36B; font-weight:600; }
+  .decision { color:#B10E1C; }
+</style>
+</head>
+<body>
+<main>
+<h1>Deploy AI Dome to Google Cloud Run</h1>
+<p class="lead">One container (frontend, API, detector and small model) on Google Cloud Run in Singapore, with the database on Neon in Singapore. It follows Lectures 19 and 21, with five fixes for things that would break in our app.</p>
+<nav><a href="#approve">Before you approve</a><a href="#story">Story</a><a href="#hld">HLD</a><a href="#after">After</a><a href="#where">Where and why</a><a href="#lecture">What we change from the lecture</a><a href="#files">Files</a><a href="#modules">Modules</a><a href="#settings">Production settings</a><a href="#cost">Cost</a><a href="#edge">Edge cases</a><a href="#verify">Verification</a><a href="frontend-design.html">Frontend design</a></nav>
+
+<h2 id="approve">⚠ Before you approve</h2>
+<ul>
+  <li>🔴 <b>Region:</b> Singapore (<code>asia-southeast1</code>), not Mumbai as in the lecture, because Neon has no Mumbai region and one chat makes about ten database calls. Suggested default: Singapore.</li>
+  <li>🔴 <b>Cold start:</b> with zero idle instances, the first visit after a quiet spell takes about 20 to 40 seconds. Suggested default: zero (free when idle), and switch to one warm instance only on demo or review days.</li>
+  <li><b>You do the sign-ins:</b> Google Cloud project and billing (₹2 UPI check or a card), a budget alert, and the Neon account. I never type passwords or card details.</li>
+  <li><b>Hard to undo:</b> running the migrations on Neon and creating the first admin are writes to the live database. They happen once, from your laptop.</li>
+  <li><b>Not verified yet:</b> the 4 GiB memory size and the cold-start time are estimates. D1 measures both locally in Docker before we spend anything on Google.</li>
+</ul>
+
+<h2 id="story">The story in plain words</h2>
+<ul>
+  <li><b>Today:</b> AI Dome runs only on your laptop. Nobody else can open it, and the certificate needs a live link.</li>
+  <li><b>Works well elsewhere:</b> the course deployed the same kind of gateway as one packed box on Google's "run my box when someone visits" service, which costs nothing while nobody is using it.</li>
+  <li><b>What goes wrong if we copy it as-is:</b> the box would forget every user on restart, put the admin password in plain settings, let attackers fake their address to dodge the limits, and run out of memory loading the small model.</li>
+  <li><b>What we'll change:</b> same packed box and same Google service, but users live in a separate always-there database, secrets stay in Google's locked safe, and the model is packed inside the box.</li>
+</ul>
+<div class="note"><b>Problem:</b> the project needs a public link that is safe and nearly free.<br><b>Solution:</b> one container on Cloud Run that sleeps when idle, with Neon Postgres and Google Secret Manager.<br><b>Risk:</b> slow first load after idle time, and model memory; both are measured before going live.</div>
+
+<h2 id="hld">HLD</h2>
+<pre class="chart">┌──────────┐ HTTPS ┌──────────────────────────────┐  SQL  ┌──────────────────┐
+│ Browser  │ ────► │ Cloud Run: ai-dome           │ ────► │ Neon Postgres    │
+└──────────┘       │ FastAPI + built React files  │       │ Singapore        │
+                   │ detector + SmolLM2 inside    │       └──────────────────┘
+                   └──────┬────────────────┬──────┘
+                          │                │
+                          ▼                ▼
+              ┌───────────────────┐  ┌───────────────────┐
+              │ Gemini API        │  │ Gmail SMTP        │
+              │ large model       │  │ sign-up codes     │
+              └───────────────────┘  └───────────────────┘
+
+   Build path:  laptop ──► Cloud Build ──► Artifact Registry ──► Cloud Run
+   Secrets:     Secret Manager ──► Cloud Run (as environment variables)</pre>
+<table>
+  <tr><th>Component</th><th>Role</th><th>Change?</th></tr>
+  <tr><td><code>Dockerfile</code> + <code>.dockerignore</code></td><td>Build the React app, then a slim Python image with CPU-only torch and the model weights inside</td><td>New</td></tr>
+  <tr><td>Client IP reading</td><td>Use the address Google adds, not one the caller can fake</td><td>Edit</td></tr>
+  <tr><td>Refresh cookie</td><td><code>Secure</code> flag on in production</td><td>Edit (part of F1)</td></tr>
+  <tr><td>Cloud Run service, Artifact Registry, Secret Manager, budget alert</td><td>Hosting, image store, secrets, spend guard</td><td>New (Google)</td></tr>
+  <tr><td>Neon project with <code>main</code> and <code>staging</code> branches</td><td>Production and staging databases</td><td>New</td></tr>
+</table>
+<p>No change: chat pipeline, detector, PII masker, router, rate limits, analytics, Alembic migrations, the CLI admin tool.</p>
+<ul>
+  <li><b>Sync:</b> everything in a chat request is synchronous, as today. Nothing new is async.</li>
+  <li><b>If Gemini is down:</b> the existing single retry runs, then the user gets the existing error; small-model answers keep working.</li>
+  <li><b>If Neon is down:</b> every request fails with the existing database error, and <code>/api/health/db</code> shows it.</li>
+</ul>
+
+<h2 id="after">After</h2>
+<pre class="chart">┌───────────┐     ┌────────────────┐     ┌───────────────────────┐
+│ git tag   │ ──► │ Cloud Build    │ ──► │ Image in Artifact     │
+│ v1.x      │     │ builds image   │     │ Registry (Singapore)  │
+└───────────┘     └────────────────┘     └───────────┬───────────┘
+                                                     │
+                                                     ▼
+                                         ┌───────────────────────┐
+                                         │ Deploy to staging     │
+                                         │ (Neon staging branch) │
+                                         └───────────┬───────────┘
+                                                     │
+                                              Smoke checks pass?
+                                                     │
+                                           ┌─────────┴─────────┐
+                                       Yes ▼                   ▼ No
+                              ┌──────────────────────┐  ┌──────────────────┐
+                              │ Same image to prod   │  │ Fix, rebuild,    │
+                              │ (Neon main branch)   │  │ prod untouched   │
+                              └──────────────────────┘  └──────────────────┘</pre>
+
+<div class="divider">🟨🟨🟨🟨🟨🟨 DETAILS: section by section 🟨🟨🟨🟨🟨🟨</div>
+
+<h2 id="where">1. Where and why</h2>
+<table>
+  <tr><th style="width:200px">Option</th><th>Verdict</th></tr>
+  <tr><td><b>Cloud Run</b> (chosen)</td><td>What the course teaches; scales to zero; HTTPS link included; you have the ₹28,000 / $300 new-account credit</td></tr>
+  <tr><td>Compute Engine VM</td><td>Always on, so it burns credit every hour, and you patch the machine yourself</td></tr>
+  <tr><td>Hugging Face Spaces</td><td>Free, but not what the course grades, and secrets and sleeping are harder to control</td></tr>
+  <tr><td>Cloud SQL for the database</td><td>Always on even when idle (a few dollars a month at the smallest size). Neon's free plan sleeps and has branches, which give us staging for free</td></tr>
+</table>
+<h4 class="decision">🔴 DECISION (FROM YOU): Deploy after the frontend, following the deployment lectures.</h4>
+<h4 class="decision">🔴 DECISION (FROM YOU): The frontend is React + Vite, served by FastAPI from the same container.</h4>
+
+<h2 id="lecture">2. What we change from the lecture</h2>
+<table>
+  <tr><th style="width:240px">Lecture did</th><th>We do</th><th style="width:240px">Why</th></tr>
+  <tr><td>SQLite inside the container</td><td>Neon Postgres (we already use Postgres)</td><td>The container is wiped on every restart; the lecture's 401 errors came from this</td></tr>
+  <tr><td><code>ADMIN_PASSWORD</code> as a plain env var, admin seeded at start</td><td>Create the admin once with <code>app/cli.py</code> against Neon; no password in any setting</td><td>Plain env vars are visible to anyone with project access</td></tr>
+  <tr><td>Rate limits kept in memory</td><td>Our Postgres counters (already built)</td><td>Each Cloud Run instance would have its own counts</td></tr>
+  <tr><td><code>request.client.host</code></td><td>The rightmost <code>X-Forwarded-For</code> entry</td><td>Behind Google's front end every request comes from Google; the leftmost entry can be faked by the caller</td></tr>
+  <tr><td>Model downloaded at start, float32 in 1 GiB (crashed)</td><td>Weights baked into the image; 4 GiB; float32 kept</td><td>No download per cold start; float32 answers are the ones we tested</td></tr>
+  <tr><td>Python 3.11, gunicorn</td><td>Python 3.12 (ours), uvicorn with one worker</td><td>Same version as local; one worker keeps one copy of the model in memory</td></tr>
+  <tr><td>Mumbai</td><td>Singapore</td><td>Next to the database; about 10 database calls per chat</td></tr>
+</table>
+
+<h2 id="files">3. Files (repo <code>ai-dome</code>)</h2>
+<table>
+  <tr><th style="width:70px"></th><th>File</th><th>Why</th></tr>
+  <tr><td>＋ new</td><td><code>Dockerfile</code></td><td>Node build stage, then slim Python runtime</td></tr>
+  <tr><td>＋ new</td><td><code>.dockerignore</code></td><td>Keep .env, .venv, notebooks out</td></tr>
+  <tr><td>＋ new</td><td><code>deploy/deploy.sh</code></td><td>The gcloud commands, one place</td></tr>
+  <tr><td>～ edit</td><td><code>app/api/deps.py</code></td><td>Trusted client IP behind Google's proxy</td></tr>
+  <tr><td>～ edit</td><td><code>app/core/config.py</code></td><td>Production checks for the new settings</td></tr>
+  <tr><td>～ edit</td><td><code>docs/HLD.md</code></td><td>Section 13 with the real setup</td></tr>
+  <tr><td>～ edit</td><td><code>README.md</code></td><td>Live link and how to deploy</td></tr>
+  <tr><td>· reuse</td><td><code>app/cli.py</code>, <code>migrations/</code></td><td>First admin and schema on Neon</td></tr>
+</table>
+
+<h2 id="modules">4. Modules (same way as before: I test in scratch, you type, then "Module Dn done, check")</h2>
+<table>
+  <tr><th style="width:50px">#</th><th style="width:200px">Module</th><th>Done when</th></tr>
+  <tr><td>D1</td><td>Container</td><td>Multi-stage Dockerfile; image runs locally against the Docker Postgres; memory peak and cold start measured; image size noted</td></tr>
+  <tr><td>D2</td><td>Production settings</td><td>Client IP from the right header; Secure cookie; production checks also stop the app when <code>SIGNUP_ALLOWED</code> or <code>EMAIL_FROM</code> is empty; <code>/api/health</code> used as the startup probe</td></tr>
+  <tr><td>D3</td><td>Accounts and setup <i>(you sign in)</i></td><td>Google project, billing, budget alert at ₹1,000; Neon project in Singapore with <code>main</code> + <code>staging</code>; APIs enabled; Artifact Registry repo; four secrets; migrations and first admin on both branches</td></tr>
+  <tr><td>D4</td><td>Staging, then production</td><td>Same image on both services; smoke checks pass on staging; prod live at the <code>run.app</code> link; HLD section 13 and README updated</td></tr>
+  <tr><td>D5</td><td>CI/CD (optional)</td><td>A GitHub Actions workflow builds and deploys to staging on a <code>v*</code> tag; prod stays a manual command</td></tr>
+</table>
+<h3>The deploy command (D4)</h3>
+<pre>gcloud run deploy ai-dome \
+  --image asia-southeast1-docker.pkg.dev/$PROJ_ID/ai-dome/app:v1 \
+  --region asia-southeast1 --allow-unauthenticated \
+  --cpu 2 --memory 4Gi --cpu-boost --concurrency 10 \
+  --min-instances 0 --max-instances 2 --timeout 120 \
+  --set-env-vars "ENVIRONMENT=production,EMAIL_BACKEND=smtp" \
+  --set-secrets "DATABASE_URL=DATABASE_URL:latest,JWT_SECRET=JWT_SECRET:latest,GEMINI_API_KEY=GEMINI_API_KEY:latest,SMTP_PASSWORD=SMTP_PASSWORD:latest"</pre>
+<p>Secrets are typed into Secret Manager by you (<code>gcloud secrets create ... --data-file=-</code>), never pasted in chat or written to a file in the repo.</p>
+
+<h2 id="settings">5. Production settings checklist</h2>
+<p>Collected in D3. Secrets go into Secret Manager by you, typed in the terminal. Never in chat, never in a file in the repo. Staging and production each get their own values.</p>
+<table>
+  <tr><th style="width:40px"></th><th style="width:200px">Setting</th><th style="width:110px">Kind</th><th>What to do</th></tr>
+  <tr><td>☐</td><td><code>GEMINI_API_KEY</code></td><td>Secret</td><td>A new paid-tier key, restricted to the Gemini API, separate from the one you test with</td></tr>
+  <tr><td>☐</td><td><code>JWT_SECRET</code></td><td>Secret</td><td>Fresh <code>openssl rand -hex 32</code>, never the local one; one for staging, one for prod</td></tr>
+  <tr><td>☐</td><td><code>DATABASE_URL</code></td><td>Secret</td><td>Neon connection string; the <code>staging</code> branch for staging, <code>main</code> for prod</td></tr>
+  <tr><td>☐</td><td><code>SMTP_PASSWORD</code></td><td>Secret</td><td>Gmail app password</td></tr>
+  <tr><td>☐</td><td><code>ENVIRONMENT=production</code>, <code>EMAIL_BACKEND=smtp</code></td><td>Plain</td><td>Turns on the production checks; codes are emailed, not logged</td></tr>
+  <tr><td>☐</td><td><code>SMTP_USERNAME</code>, <code>EMAIL_FROM</code></td><td>Plain</td><td>Your Gmail address</td></tr>
+  <tr><td>☐</td><td><code>SIGNUP_ALLOWED</code></td><td>Plain</td><td>Empty means nobody can sign up. Your email plus the reviewers' emails or their <code>@domain</code></td></tr>
+  <tr><td>☐</td><td><code>GEMINI_MODEL</code></td><td>Plain</td><td>Check it is still served (Lec 21 saw 503s on <code>gemini-3.8-flash</code>). A new model also needs its price in <code>app/services/pricing.py</code></td></tr>
+  <tr><td>☐</td><td>Neon schema</td><td>One-time</td><td><code>alembic upgrade head</code> on both branches, from your laptop</td></tr>
+  <tr><td>☐</td><td>First admin</td><td>One-time</td><td><code>app/cli.py</code> against each branch; the password is typed at the prompt</td></tr>
+  <tr><td>☐</td><td>Google Cloud + Neon accounts</td><td>You sign in</td><td>Project, billing, budget alert at ₹1,000, Neon project in Singapore</td></tr>
+</table>
+
+<h2 id="cost">6. Cost (check the live pricing pages before D3)</h2>
+<table>
+  <tr><th style="width:220px">Item</th><th>Expected</th></tr>
+  <tr><td>Cloud Run</td><td>Free tier on request-based billing is 180,000 vCPU-seconds and 360,000 GiB-seconds a month in Tier 1 regions; Singapore is Tier 2 with a smaller allowance. At 2 vCPU and 4 GiB that is roughly 25 busy hours a month before any charge, and ₹0 while idle</td></tr>
+  <tr><td>Artifact Registry</td><td>The image is about 2 GB, so a few rupees a month for storage; delete old versions</td></tr>
+  <tr><td>Neon</td><td>Free plan: 100 compute hours per project per month, 1 GB storage, branches included</td></tr>
+  <tr><td>Gemini</td><td>Per token, as today; the admin savings screen already shows it</td></tr>
+  <tr><td>One warm instance (demo days only)</td><td>An idle warm instance is billed every hour it exists, so it uses up the free tier quickly. Turn it on for the review and off afterwards</td></tr>
+</table>
+
+<h2 id="edge">7. Edge cases</h2>
+<ul>
+  <li><b>Cold start mid-demo:</b> the first request waits 20 to 40 seconds; set one warm instance before the review.</li>
+  <li><b>Two instances at once:</b> rate limits and users are in Postgres, so both agree.</li>
+  <li><b>Faked IP header:</b> we read the entry Google appended, so a caller's own header is ignored.</li>
+  <li><b>Gemini overloaded (lecture issue 5):</b> one retry, then a clear error; the model name stays a setting, so switching is a redeploy, not a code change.</li>
+  <li><b>Missing secret:</b> production checks stop the app at start, Cloud Run keeps the old revision serving.</li>
+  <li><b>Bad release:</b> <code>gcloud run services update-traffic ai-dome --to-revisions PREVIOUS=100</code> rolls back in seconds.</li>
+</ul>
+
+<h2 id="verify">8. Rollout and verification</h2>
+<ul>
+  <li><b>Order:</b> frontend F1 to F6 first, then D1 to D4. Staging before prod, every time.</li>
+  <li><b>Pause switch:</b> pause by removing public access (<code>remove-iam-policy-binding ... allUsers</code>).</li>
+  <li><b>Rollback:</b> send traffic to the previous revision (above).</li>
+</ul>
+<ul style="list-style:none;padding-left:0">
+  <li>☐ Sign up with a real email code, sign in, refresh the page and stay signed in</li>
+  <li>☐ A question with a PAN shows the hidden tag; an attack prompt is blocked</li>
+  <li>☐ A short question goes to the small model; a long one goes to Gemini</li>
+  <li>☐ The 11th message in a minute is refused with a countdown</li>
+  <li>☐ Admin overview shows the new messages and cost</li>
+</ul>
+</main>
+</body>
+</html>

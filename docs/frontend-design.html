@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Dome: frontend design plan (Fluent 2)</title>
+<style>
+  :root { --ink: #242424; --muted: #616161; --line: #E0E0E0; --bg: #FAFAFA; --brand: #0F6CBD; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.55 "Segoe UI", -apple-system, BlinkMacSystemFont, system-ui, sans-serif; }
+  main { max-width: 1120px; margin: 0 auto; padding: 40px 24px 96px; }
+  h1 { font-size: 32px; line-height: 1.2; margin: 0 0 8px; font-weight: 600; }
+  h2 { font-size: 24px; margin: 64px 0 12px; font-weight: 600; padding-top: 20px; border-top: 1px solid var(--line); }
+  h3 { font-size: 18px; margin: 28px 0 8px; font-weight: 600; }
+  p, li { max-width: 78ch; }
+  a { color: var(--brand); }
+  code { font: 13px "Cascadia Code", ui-monospace, Menlo, monospace; background: #F0F0F0; padding: 1px 5px; border-radius: 4px; }
+  .lead { font-size: 18px; color: var(--muted); max-width: 70ch; }
+  nav { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 14px; margin-top: 16px; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; margin: 10px 0; background: #fff; }
+  th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-weight: 600; color: var(--muted); background: #F5F5F5; }
+  figure { margin: 18px 0 8px; }
+  figure img { width: 100%; display: block; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+  figcaption { font-size: 14px; color: var(--muted); margin-top: 8px; max-width: 95ch; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  pre { background: #1F1F1F; color: #E6E6E6; padding: 16px; border-radius: 8px; overflow-x: auto; font: 13px/1.55 "Cascadia Code", ui-monospace, Menlo, monospace; }
+  pre .c { color: #8A9AAA; }
+  .note { background: #EBF3FC; border-left: 3px solid var(--brand); padding: 10px 16px; max-width: 90ch; }
+  .warn { background: #FFF9F5; border-left: 3px solid #DA3B01; padding: 10px 16px; max-width: 90ch; }
+  @media (max-width: 800px) { .pair { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+<h1>AI Dome: frontend design plan</h1>
+<p class="lead">Built on <b>Fluent 2</b>, the design system Microsoft's designers use for Microsoft 365 Copilot, Teams and Outlook. Every screen below is a real prototype made from Fluent's React components, not a drawing.</p>
+<nav>
+  <a href="#why">Why Fluent 2</a><a href="#figma">Figma</a><a href="#screens">Screens</a><a href="#components">Component map</a>
+  <a href="#motion">Motion</a><a href="#theme">Theme</a><a href="#ux">UX rules</a><a href="#react">React patterns</a><a href="#modules">Modules</a><a href="deployment-plan.html">Deployment plan</a>
+</nav>
+
+<h2 id="why">Why Fluent 2</h2>
+<table>
+  <tr><th style="width:220px">Need</th><th>What Fluent 2 gives</th></tr>
+  <tr><td>Looks designer-made</td><td>Components, spacing, type and colour drawn by Microsoft's design team; we choose and arrange, we don't invent the look</td></tr>
+  <tr><td>Employee AI chat</td><td>Microsoft's own <b>Copilot chat components</b> (<code>@fluentui-copilot/*</code>): user and AI messages, the AI-generated disclaimer, the chat input with character limit and Stop button, prompt starters</td></tr>
+  <tr><td>Admin dashboard</td><td>Tables, dropdowns, switches, badges and <b>Fluent charts</b> (<code>@fluentui/react-charts</code>) in the same style</td></tr>
+  <tr><td>Accessibility</td><td>Keyboard support, focus rings, screen-reader labels and contrast are built into each component</td></tr>
+  <tr><td>Familiar to employees</td><td>It looks and behaves like Teams and Outlook, which they already use</td></tr>
+</table>
+
+<h2 id="figma">Figma</h2>
+<p>The official kit is on <a href="https://fluent2.microsoft.design/get-started/design">Fluent 2: get started with design</a>. It links to Microsoft's Figma community files: the <b>Fluent 2 web</b> UI kit (every component and variant), the colour and type styles, and the icon library. Duplicate the web kit into your Figma account and you can arrange the AI Dome screens with the exact components the code uses.</p>
+<p class="note">Figma and code match by name: a <b>Badge</b>, <b>MessageBar</b> or <b>NavDrawer</b> in Figma is the same <code>&lt;Badge&gt;</code>, <code>&lt;MessageBar&gt;</code> or <code>&lt;NavDrawer&gt;</code> in React. The component map below lists which one each part of AI Dome uses.</p>
+
+<h2 id="screens">Screens</h2>
+<p>Real prototype screenshots at 1440 × 900. The prototype source is kept in <code>docs/frontend-mockups/prototype.tsx</code> and becomes the starting point for modules F3 to F5.</p>
+
+<h3>Chat</h3>
+<figure><img src="frontend-mockups/chat.png" alt="Chat screen with a masked PAN, a check trail, an answer, a blocked message and a rate-limit warning">
+<figcaption>Left: Fluent <b>NavDrawer</b> with chats grouped by day. The question shows hidden data as a brand <b>Tag</b> (<code>PAN_NUMBER</code>). Under it, the check trail is three tint <b>Badges</b> built from the <code>/chat</code> response, with no scores. The answer is a Copilot <b>CopilotMessage</b> with the "AI-generated content may be incorrect" disclaimer and copy and feedback actions. A blocked question gets an error <b>MessageBar</b>. A 429 gets a warning MessageBar with a countdown, and the <b>ChatInput</b> is disabled until it ends. The model picker (Auto, Small, Large) is a small <b>Dropdown</b> under the input.</figcaption></figure>
+
+<h3>Chat, while a question is being checked</h3>
+<figure><img src="frontend-mockups/chat-checking.png" alt="The six gateway steps under a question, two done, the third in progress">
+<figcaption>While <code>/chat</code> runs, the six gateway steps appear under the question. Done steps fill brand blue with a green tick and the line to the next step fills in; the current step shows a Fluent <b>Spinner</b>. The PAN visibly blurs away and the <code>PAN_NUMBER</code> tag scales in at step 2. When the answer arrives, the steps collapse into the three-badge trail and the answer slides up. <b>Replay</b> in the header plays it again in the prototype.</figcaption></figure>
+
+<h3>New chat</h3>
+<figure><img src="frontend-mockups/new.png" alt="Empty new chat with a greeting and four prompt starters">
+<figcaption>An empty chat greets the user by first name and offers four Copilot <b>PromptStarters</b>. Clicking one fills the input. The line under the greeting says what the gateway does in plain words.</figcaption></figure>
+
+<h3>Sign in and sign up</h3>
+<div class="pair">
+<figure><img src="frontend-mockups/signin.png" alt="Sign in card"><figcaption>A <b>Card</b> with <b>Field</b> + <b>Input</b>. One error MessageBar for a wrong email or password, never "user not found".</figcaption></figure>
+<figure><img src="frontend-mockups/signup.png" alt="Sign up step 2"><figcaption>Sign-up step 2: code, name and password. The wording never reveals whether an email is invited. "Send a new code" is a disabled <b>Link</b> while the 60-second wait counts down.</figcaption></figure>
+</div>
+
+<h3>Admin overview</h3>
+<figure><img src="frontend-mockups/admin.png" alt="Admin overview with four figures, a stacked bar chart, a donut chart and a people table">
+<figcaption>Four <b>Cards</b> with figures; the <b>InfoLabel</b> (i) explains how "Blocked" and "Model cost" are counted. A Fluent <b>VerticalStackedBarChart</b> shows answered vs blocked per day, and a <b>DonutChart</b> shows the model mix, both with hover tooltips. The People <b>Table</b> uses avatars and a red <b>CounterBadge</b> for an unusual number of blocked messages. The period <b>Dropdown</b> drives every number on the page.</figcaption></figure>
+
+<h3>Message log</h3>
+<figure><img src="frontend-mockups/admin-messages.png" alt="Message log with filters and an expanded blocked message showing its injection score">
+<figcaption>Filters are <b>Dropdowns</b> and a <b>Switch</b>. A row expands to show the injection score as a red <b>ProgressBar</b>, the reason, and whether the user deleted the chat. This is the only screen with scores.</figcaption></figure>
+
+<h3>Savings</h3>
+<figure><img src="frontend-mockups/admin-savings.png" alt="Savings page with three figures and three tips">
+<figcaption>Three figures, then the backend's tips with the amount each one affects.</figcaption></figure>
+
+<h2 id="components">Component map</h2>
+<table>
+  <tr><th style="width:240px">AI Dome part</th><th style="width:300px">Fluent component</th><th>Package</th></tr>
+  <tr><td>App shell, sidebars</td><td>NavDrawer, NavItem, NavSectionHeader</td><td><code>@fluentui/react-nav</code></td></tr>
+  <tr><td>Messages</td><td>CopilotChat, UserMessage, CopilotMessage, AiGeneratedDisclaimer</td><td><code>@fluentui-copilot/react-copilot-chat</code></td></tr>
+  <tr><td>Chat box</td><td>ChatInput (limit 4,000, Stop while sending)</td><td><code>@fluentui-copilot/react-chat-input</code></td></tr>
+  <tr><td>Empty chat</td><td>PromptStarter</td><td><code>@fluentui-copilot/react-prompt-starter</code></td></tr>
+  <tr><td>Hidden data</td><td>Tag (brand, extra-small) with an eye-off icon</td><td><code>@fluentui/react-components</code></td></tr>
+  <tr><td>Check trail, statuses</td><td>Badge (tint: warning, success, informative, danger)</td><td>same</td></tr>
+  <tr><td>Blocked, rate limit, errors</td><td>MessageBar (error, warning) with actions such as "Try again"</td><td>same</td></tr>
+  <tr><td>Model picker, filters, period</td><td>Dropdown + Option, Switch</td><td>same</td></tr>
+  <tr><td>Forms</td><td>Field, Input, Button, Link</td><td>same</td></tr>
+  <tr><td>Rename, delete, disable, reset</td><td>Menu, Dialog (confirm)</td><td>same</td></tr>
+  <tr><td>Toasts ("Chat deleted")</td><td>Toaster, Toast</td><td>same</td></tr>
+  <tr><td>Tables</td><td>Table or DataGrid (sorting), TableCellLayout, Avatar, CounterBadge</td><td>same</td></tr>
+  <tr><td>Charts</td><td>VerticalStackedBarChart, DonutChart</td><td><code>@fluentui/react-charts</code></td></tr>
+  <tr><td>Loading</td><td>Spinner, Skeleton, and the Copilot message's loading state</td><td>react-components, react-copilot-chat</td></tr>
+  <tr><td>Icons</td><td>Fluent System Icons (Shield, EyeOff, ShieldCheckmark, ...)</td><td><code>@fluentui/react-icons</code></td></tr>
+</table>
+
+<h2 id="motion">Motion</h2>
+<p>Animations come from Fluent's own motion package (<code>@fluentui/react-motion-components-preview</code> 0.15.11: <code>Fade</code>, <code>Slide</code>, <code>Scale</code>, <code>Blur</code>, <code>Stagger</code>) and Fluent's timing tokens (<code>motionTokens.durationGentle</code> 250 ms, <code>curveDecelerateMid</code>). No animation library and no hand-made easing curves. The code is in <code>docs/frontend-mockups/prototype-motion.tsx</code>.</p>
+<table>
+  <tr><th style="width:220px">Moment</th><th>What moves, and why</th></tr>
+  <tr><td>Question is checked</td><td>The six gateway steps run in order (above). This is the one big moment: it shows the user what the product does while they wait, so the wait feels like work, not lag</td></tr>
+  <tr><td>Data gets hidden</td><td>The raw value blurs out and the masked tag scales in, so the user sees exactly what was taken out</td></tr>
+  <tr><td>Answer arrives</td><td>The check trail badges stagger in (90 ms apart), then the answer slides up 12 px and fades in</td></tr>
+  <tr><td>Sign in</td><td>The left panel plays the six steps on a loop next to the form: a quiet explanation of the product for someone new</td></tr>
+  <tr><td>New chat</td><td>The same six steps, all done, under the greeting</td></tr>
+  <tr><td>Admin overview</td><td>The four figures count up once (900 ms, ease-out) and the cards stagger in; charts use their own built-in entrance</td></tr>
+  <tr><td>Page change</td><td>A 250 ms fade, nothing more</td></tr>
+</table>
+<div class="note"><b>Rules.</b> Motion only answers something (a question sent, data hidden, a page opened); nothing loops in the chat itself. Every animation checks <code>prefers-reduced-motion</code>: with it on, the steps jump to their final state and numbers show at once. Nothing animates width or height, so the layout never jumps.</div>
+
+<h2 id="theme">Theme</h2>
+<table>
+  <tr><th style="width:220px">Part</th><th>Choice</th></tr>
+  <tr><td>Theme</td><td><code>webLightTheme</code> now; <code>webDarkTheme</code> is one switch away later. Both are Microsoft's, contrast-checked</td></tr>
+  <tr><td>Colour</td><td>Only Fluent <b>tokens</b> in code (<code>tokens.colorBrandBackground</code>, <code>tokens.colorPaletteRedBackground3</code>), never hex values. Changing the brand colour later means passing a new brand ramp to <code>createLightTheme</code>, and every component follows</td></tr>
+  <tr><td>Meaning of colour</td><td>Brand blue: actions and our model; warning (yellow): data was hidden; success (green): checks passed; danger (red): blocked. Every badge also has words, so colour is never the only signal</td></tr>
+  <tr><td>Type</td><td>Segoe UI Variable on Windows, the system font elsewhere (Fluent's own stack). The type ramp is Fluent's: <code>Title2</code>, <code>Subtitle1</code>, <code>Body1</code>, <code>Caption1</code> components, no custom sizes</td></tr>
+  <tr><td>Spacing, corners, shadows</td><td>Fluent's spacing tokens (<code>tokens.spacingHorizontalM</code>), corner tokens and shadow tokens only</td></tr>
+  <tr><td>Logo</td><td>The Fluent shield icon in brand blue for now. A real logo can replace it later</td></tr>
+</table>
+
+<h2 id="ux">UX rules</h2>
+<table>
+  <tr><th style="width:240px">Situation</th><th>What the screen does</th></tr>
+  <tr><td>Request in progress</td><td>Its button is disabled with a Spinner; ChatInput shows Stop. One click, one request</td></tr>
+  <tr><td>Access token expires (15 min)</td><td>Refreshed silently and the request repeated</td></tr>
+  <tr><td>Refresh fails</td><td>Back to sign in with "Your session ended"; the chat draft is kept in memory</td></tr>
+  <tr><td>429</td><td>Warning MessageBar counting down from <code>Retry-After</code>; input disabled until zero</td></tr>
+  <tr><td>503 or offline</td><td>Error MessageBar with "Try again"; the question stays in the input</td></tr>
+  <tr><td>Chat not found</td><td>"This chat isn't available" with a New chat button</td></tr>
+  <tr><td>New answer</td><td>Announced to screen readers; scrolls into view unless the user scrolled up to read</td></tr>
+  <tr><td>Narrow screens (&lt; 900px)</td><td>NavDrawer switches from <code>inline</code> to <code>overlay</code>, opened by a hamburger button</td></tr>
+  <tr><td>Words</td><td>Sign in / Sign out; Small model / Large model (not SLM / LLM); "Blocked by the security policy" for users, the real reason only for admins</td></tr>
+</table>
+
+<h2 id="react">React patterns</h2>
+<h3>Stack (versions checked on npm, 14 Dec 2026)</h3>
+<table>
+  <tr><th style="width:250px">Library</th><th style="width:90px">Version</th><th>Used for</th></tr>
+  <tr><td>Vite + React + TypeScript (strict)</td><td>8.4 / 19.3 / 7.0</td><td>Build, UI, type safety</td></tr>
+  <tr><td><code>@fluentui/react-components</code></td><td>9.75</td><td>All standard components, theme, <code>makeStyles</code> for styling</td></tr>
+  <tr><td><code>@fluentui/react-nav</code></td><td>9.4</td><td>Sidebars</td></tr>
+  <tr><td><code>@fluentui-copilot/react-copilot</code></td><td>0.30</td><td>Chat messages, chat input, prompt starters</td></tr>
+  <tr><td><code>@fluentui/react-charts</code></td><td>9.3</td><td>Admin charts (loaded only on admin pages)</td></tr>
+  <tr><td><code>@fluentui/react-icons</code></td><td>2.0</td><td>Icons</td></tr>
+  <tr><td>React Router</td><td>8.5</td><td>Pages, nested layouts, guards</td></tr>
+  <tr><td>TanStack Query</td><td>5.108</td><td>All server data: loading, errors, caching, "Show more"</td></tr>
+  <tr><td>openapi-typescript</td><td>7.13</td><td>API types generated from FastAPI's <code>/openapi.json</code></td></tr>
+</table>
+<p class="warn">The Copilot packages are still version 0.x, so Microsoft may change their props between releases. We pin exact versions in <code>package.json</code> and keep their use inside our own <code>features/chat</code> components, so an upgrade touches one folder.</p>
+
+<h3>Folders</h3>
+<pre>frontend/src/
+  api/          client.ts (the only fetch), schema.d.ts (generated), auth.ts chat.ts conversations.ts admin.ts
+  auth/         AuthProvider.tsx, RequireAuth.tsx
+  features/
+    chat/       ChatPage, Thread, CheckTrail, MaskedText, Composer, ModelPicker, ChatNav
+    signin/  signup/  account/
+    admin/      AdminLayout, OverviewPage, PeoplePage, MessageLogPage, SavingsPage, EmployeesPage
+  app/          App.tsx (FluentProvider + QueryClientProvider + Router), routes.tsx
+  main.tsx</pre>
+
+<h3>Rules</h3>
+<table>
+  <tr><th style="width:250px">Rule</th><th>In practice</th></tr>
+  <tr><td>Fluent first</td><td>Use a Fluent component before writing our own. Our own components only combine Fluent ones (e.g. <code>CheckTrail</code> = Badges)</td></tr>
+  <tr><td>Style with <code>makeStyles</code> + tokens</td><td>No CSS files, no hex values, no inline sizes for text. Type comes from Fluent's Text components</td></tr>
+  <tr><td>Only <code>api/client.ts</code> calls fetch</td><td>Components call typed functions such as <code>sendMessage()</code>. Errors arrive as one <code>ApiError</code> with the backend's <code>code</code>, <code>message</code> and <code>retryAfter</code></td></tr>
+  <tr><td>Server data in TanStack Query</td><td><code>useQuery</code> / <code>useMutation</code>, then invalidate the list. No fetching in <code>useEffect</code></td></tr>
+  <tr><td>Tokens</td><td>Access token in memory only; refresh token in an HttpOnly cookie; one shared refresh when several requests get 401</td></tr>
+  <tr><td>AI text shown as text</td><td>Never <code>dangerouslySetInnerHTML</code>; lists and line breaks formatted by a small renderer</td></tr>
+  <tr><td>The backend decides security</td><td>Guards only hide screens; the API checks every request. The model picker is a preference</td></tr>
+  <tr><td>UI state stays close</td><td>Draft text and open menus in <code>useState</code>; admin filters and period in the URL so links can be shared</td></tr>
+</table>
+
+<h3>The API client in short</h3>
+<pre><span class="c">// api/client.ts: the one place that talks to the backend</span>
+let accessToken: string | null = null;
+let refreshing: Promise&lt;boolean&gt; | null = null;
+
+export async function api&lt;T&gt;(path: string, init: RequestInit = {}, retry = true): Promise&lt;T&gt; {
+  const res = await fetch(`/api${path}`, {
+    ...init, credentials: "same-origin",
+    headers: { "Content-Type": "application/json",
+               ...(accessToken &amp;&amp; { Authorization: `Bearer ${accessToken}` }), ...init.headers },
+  });
+  if (res.status === 401 &amp;&amp; retry &amp;&amp; (await refreshOnce())) return api&lt;T&gt;(path, init, false);
+  if (res.status === 204) return undefined as T;
+  const body = await res.json().catch(() =&gt; ({}));
+  if (!res.ok) throw new ApiError(res.status, body.error?.code ?? "error",
+      body.error?.message ?? "Something went wrong.", Number(res.headers.get("Retry-After")) || undefined);
+  return body as T;
+}
+
+function refreshOnce(): Promise&lt;boolean&gt; {   <span class="c">// several 401s at once share one refresh call</span>
+  refreshing ??= fetch("/api/auth/refresh", { method: "POST", credentials: "same-origin" })
+    .then(async (r) =&gt; { accessToken = r.ok ? (await r.json()).access_token : null; return r.ok; })
+    .finally(() =&gt; { refreshing = null; });
+  return refreshing;
+}</pre>
+
+<h2 id="modules">Modules</h2>
+<table>
+  <tr><th style="width:60px">#</th><th style="width:220px">Module</th><th>Done when</th></tr>
+  <tr><td>F1</td><td>Backend prep</td><td><code>model_preference</code> on <code>/chat</code>; refresh token in an HttpOnly cookie; routes under <code>/api</code>; FastAPI serves the built frontend</td></tr>
+  <tr><td>F2</td><td>Vite + Fluent setup</td><td>Project runs with FluentProvider, Copilot provider, router, Query client, generated types, API client, guards</td></tr>
+  <tr><td>F3</td><td>Sign in, sign up, password</td><td>The auth screens above with every error state</td></tr>
+  <tr><td>F4</td><td>Chat</td><td>NavDrawer, messages, gateway steps animation, check trail, ChatInput, model picker, prompt starters, all states, narrow screens</td></tr>
+  <tr><td>F5</td><td>Admin</td><td>Overview, people, message log, savings, employees</td></tr>
+  <tr><td>F6</td><td>Polish and HLD</td><td>Keyboard pass, reduced-motion pass, dark theme check, HLD UI section updated</td></tr>
+</table>
+</main>
+</body>
+</html>
