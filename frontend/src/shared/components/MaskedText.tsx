@@ -1,6 +1,7 @@
 // A question as it was sent: personal details show as tags, not as the real value
 import { makeStyles, motionTokens, Tag, Tooltip } from '@fluentui/react-components'
 import { Scale } from '@fluentui/react-motion-components-preview'
+import { useReducedMotion } from '../motion/useReducedMotion'
 import { EyeOff16Regular } from '@fluentui/react-icons'
 import { hiddenName, splitMarkers } from '../hiddenData'
 
@@ -9,6 +10,7 @@ const useStyles = makeStyles({ tag: { verticalAlign: 'middle' } })
 // `fresh`: the question just came back from the gateway, so the tags pop in to show what was taken out
 export function MaskedText({ text, fresh = false }: { text: string; fresh?: boolean }) {
   const s = useStyles()
+  const reduced = useReducedMotion()
   return (
     <>
       {splitMarkers(text).map((part, i) => {
@@ -21,7 +23,7 @@ export function MaskedText({ text, fresh = false }: { text: string; fresh?: bool
           </Tooltip>
         )
         return fresh
-          ? <Scale key={i} appear visible outScale={0.6} duration={motionTokens.durationGentle} delay={120}><span>{tag}</span></Scale>
+          ? <Scale key={i} appear visible outScale={0.6} duration={motionTokens.durationGentle} delay={reduced ? 0 : 120}><span>{tag}</span></Scale>
           : <span key={i}>{tag}</span>
       })}
     </>

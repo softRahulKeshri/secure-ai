@@ -1,6 +1,7 @@
 // Under each question: what AI Dome did with it, in a few plain badges. No scores (those are for admins).
 import { Badge, makeStyles, tokens } from '@fluentui/react-components'
-import { Scale, Stagger } from '@fluentui/react-motion-components-preview'
+import { Scale } from '@fluentui/react-motion-components-preview'
+import { StaggerIn } from '../../../shared/motion/StaggerIn'
 import { Bot16Regular, EyeOff16Regular, ShieldCheckmark16Regular, ShieldDismiss16Regular } from '@fluentui/react-icons'
 import type { ReactElement } from 'react'
 import type { Message } from '../../../api/types'
@@ -34,7 +35,7 @@ export function CheckTrail({ message, fresh = false }: { message: Message; fresh
   return (
     <div className={s.trail} role="list" aria-label="What AI Dome did with this question">
       {fresh
-        ? <Stagger.In itemDelay={90}>{badges.map((b) => <Scale key={b.key} outScale={0.8}><span role="listitem">{b}</span></Scale>)}</Stagger.In>
+        ? <StaggerIn itemDelay={90}>{badges.map((b) => <Scale key={b.key} outScale={0.8}><span role="listitem">{b}</span></Scale>)}</StaggerIn>
         : badges.map((b) => <span key={b.key} role="listitem">{b}</span>)}
     </div>
   )

@@ -2,7 +2,7 @@
 
 All examples use fake data. Limits such as "10 messages a minute" are starting values that can be changed in the server settings without a code change.
 
-**Status:** the backend is built and tested. The frontend and deployment are next, so sections 5 and 13 are still plans.
+**Status:** the backend and the React frontend are built and tested. Deployment is next, so section 13 is still a plan (details in `docs/deployment-plan.html`).
 
 ## 1. Goal and users
 
@@ -18,30 +18,30 @@ All examples use fake data. Limits such as "10 messages a minute" are starting v
 ## 2. Main parts and integration
 
 ```text
-┌─────────┐     ┌──────────────┐     ┌─────────────────┐     ┌────────┐
-│ Browser │ ──► │ Streamlit UI │ ──► │ FastAPI backend │ ──► │ Gemini │
-│         │     │   screens    │     │   all checks    │     │ Google │
-└─────────┘     └──────────────┘     └────────┬────────┘     └────────┘
-                                              │
-                              ┌───────────────┼───────────────┐
-                              ▼               ▼               ▼
-                       ┌─────────────┐ ┌─────────────┐ ┌─────────────┐
-                       │ Small model │ │ PostgreSQL  │ │ Gmail SMTP  │
-                       │ (SmolLM2)   │ │  database   │ │ sign-up     │
-                       └─────────────┘ └─────────────┘ │ codes       │
-                                                       └─────────────┘
+┌─────────────────┐     ┌──────────────────────────┐     ┌────────┐
+│ Browser         │ ──► │ FastAPI backend          │ ──► │ Gemini │
+│ React web app   │     │ /api/* + the web pages   │     │ Google │
+└─────────────────┘     └────────────┬─────────────┘     └────────┘
+                                     │
+                     ┌───────────────┼───────────────┐
+                     ▼               ▼               ▼
+              ┌─────────────┐ ┌─────────────┐ ┌─────────────┐
+              │ Small model │ │ PostgreSQL  │ │ Gmail SMTP  │
+              │ (SmolLM2)   │ │  database   │ │ sign-up     │
+              └─────────────┘ └─────────────┘ │ codes       │
+                                              └─────────────┘
 ```
 
 | From | To | How they connect |
 |---|---|---|
-| Browser | Streamlit UI | HTTPS |
-| Streamlit UI | FastAPI backend | HTTP, with a login token (`Authorization: Bearer ...`) |
+| Browser | Backend: web pages | HTTPS. Every path outside `/api` returns the built React app (`index.html` and its files) |
+| React app | Backend: `/api/*` | HTTPS, same address. Access token in `Authorization: Bearer ...`, refresh token in an HttpOnly cookie |
 | Backend | Gemini | HTTPS, Google's `google-genai` package (Interactions API) and an API key |
 | Backend | Small model | Normal Python call; the model runs inside the backend |
 | Backend | Database | SQLAlchemy 2 + psycopg 3. PostgreSQL 17 in Docker while building, Neon online |
 | Backend | Gmail | SMTP with an app password, only to send sign-up codes |
 
-The checks are Python modules inside the backend, not separate services. Only the backend talks to Gemini, Gmail and the database.
+The checks are Python modules inside the backend, not separate services. The web app and the API share one address, so there is no CORS setup. Only the backend talks to Gemini, Gmail and the database.
 
 **Backend layers:** `api/` (thin endpoints) → `services/` (all rules) → `models/` (tables). `schemas/` describe requests and responses, `providers/` wrap each AI model, `core/` holds settings, security and errors, and `ml/` holds the security checks. Database changes go through **Alembic** migrations.
 
@@ -94,7 +94,7 @@ Steps 3 and 4 run inside one function, the **policy** (`ml/policy.py`), which th
 | Any check | **Fail closed:** the message is blocked and saved. The user sees a plain message |
 | Small model | Gemini answers instead. The text is already masked and checked |
 | Gemini | Wait up to 30 seconds, retry once (timeouts, 408, 429, 5xx), then a 503 "model not answering" |
-| Database | 503 from `/health/db`; other requests fail with a general error |
+| Database | 503 from `/api/health/db`; other requests fail with a general error |
 
 The real reason goes to the server log and the admin's message log, never to the user.
 
@@ -116,8 +116,8 @@ The real reason goes to the server log and the admin's message log, never to the
 | Part | How it works |
 |---|---|
 | Passwords | Hashed with **Argon2id**, at least 12 characters. A wrong email takes as long as a wrong password, and both get the same error |
-| Access token | A signed **JWT** (HS256) that lasts **15 minutes**. The algorithm is fixed on our side, so forged "no signature" tokens fail |
-| Refresh token | A random value that lasts **7 days**. Only its SHA-256 hash is stored. Each use swaps it for a new pair (**rotation**) |
+| Access token | A signed **JWT** (HS256) that lasts **15 minutes**. The algorithm is fixed on our side, so forged "no signature" tokens fail. The web app keeps it in memory only, never in storage |
+| Refresh token | A random value that lasts **7 days**, sent only in an **HttpOnly, SameSite=Strict cookie** on path `/api/auth` (Secure in production), so page scripts can't read it. Only its SHA-256 hash is stored. Each use swaps it for a new one (**rotation**) |
 | Stolen token | Using an already-swapped refresh token again kills that whole login (its **family**) |
 | Logout | Kills that login's refresh tokens. The access token dies by itself within 15 minutes |
 | Password change, reset or account disabled | Kills every refresh token, and older access tokens stop working at the next request |
@@ -133,36 +133,63 @@ The real reason goes to the server log and the admin's message log, never to the
 - The reply is the same whether or not the email is invited or registered, so nobody can find out who has an account.
 - Emails go out through Gmail SMTP. In development they are printed in the server log instead.
 
-## 5. UI components (frontend: to build next)
+## 5. UI components (frontend)
 
-| Screen | Who | Components |
-|---|---|---|
-| **Login** | Everyone | Email, password, Log in button |
-| **Sign up** | Invited leads | Email → code, name, password |
-| **Change password** | Everyone | Current password, new password. Forced on first login |
-| **Chat** | Employee | Chats list (rename, delete), messages, notices, text box, Send button, loader |
-| **Employees** | Admin | Employee list, add form, disable and reset buttons |
-| **Usage and cost** | Admin | Totals, model mix, cost per day, per-employee table |
-| **Security log** | Admin | Messages filtered by blocked, masked or severity: masked text, reason, score |
-| **Savings** | Admin | Where the Gemini money goes, and tips |
+**Stack:** React 19 + TypeScript (strict) on Vite, Microsoft's **Fluent 2** design system (`@fluentui/react-components`, the Copilot chat parts and Fluent charts), React Router for pages and TanStack Query for server data. All versions are pinned exactly. The build is served by the backend, so the app and the API share one address.
 
-Chat screen:
+| Screen | Path | Who | What it shows |
+|---|---|---|---|
+| **Sign in** | `/signin` | Everyone | Email, password, a countdown after too many tries, and the gateway steps playing on a loop |
+| **Sign up** | `/signup` | Invited leads | Email → 6-digit code → name and password, with a resend countdown |
+| **Change password** | `/change-password` | Everyone | Forced after a temporary password; signs back in by itself |
+| **Chat** | `/chat/:id?` | Employee, admin | Chats by day (rename, delete), questions with hidden data shown as tags, answers, the check trail, Stop, model picker (Auto, Small, Large) |
+| **Overview** | `/admin` | Admin | Messages, blocked, data hidden, model cost; messages per day; model mix |
+| **People** | `/admin/people` | Admin | Per-person usage and cost; a red badge for many blocked messages; links to their messages |
+| **Message log** | `/admin/messages` | Admin | Filter by result, severity, person, hidden data; each row opens the score, reason, model and answer |
+| **Savings** | `/admin/savings` | Admin | Large-model spend, the same questions on the cheaper model, attacks stopped for $0, tips |
+| **Employees** | `/admin/employees` | Admin | Add a person, change role, turn off or on, reset password; the temporary password shows once |
+
+Chat screen (wide screen; under 900px the chats list becomes a ☰ drawer):
 
 ```text
-┌──────────────────┬──────────────────────────────────────────────┐
-│ + New chat       │ Asha Rao                             Log out │
-├──────────────────┼──────────────────────────────────────────────┤
-│ Chats            │ You: My PAN is [PAN_NUMBER]. How do I        │
-│ > PAN update     │      update it?                              │
-│   Leave policy   │      We hid personal details (PAN_NUMBER).   │
-│                  │                                              │
-│                  │ AI:  You can update it on the HR portal.     │
-├──────────────────┼──────────────────────────────────────────────┤
-│                  │ [ Type a message                  ] [ Send ] │
-└──────────────────┴──────────────────────────────────────────────┘
+┌──────────────────┬─────────────────────────────────────────────────┐
+│ AI Dome          │ PAN update                       [Auto ▾]   ⋯   │
+│ + New chat       ├─────────────────────────────────────────────────┤
+│                  │ You: My PAN is [PAN]. How do I update it?       │
+│ Today            │      [PAN hidden] [No attack found] [SmolLM2]   │
+│ > PAN update     │                                                 │
+│ Yesterday        │ AI Dome: You can update it on the HR portal.    │
+│   Leave policy   │                                                 │
+├──────────────────┤                                                 │
+│ Asha Rao     ⋯   │ [ Ask anything. Personal details are hidden ] ➤ │
+└──────────────────┴─────────────────────────────────────────────────┘
 ```
 
-While the user waits, the loader shows and Send is turned off. After a 429, the screen waits for the number of seconds in the `Retry-After` header.
+| Behaviour | How |
+|---|---|
+| While waiting | The six gateway steps (question, hide details, check for attacks, pick the model, answer, check the answer) light up in turn; Stop cancels and puts the question back in the box |
+| 429 | Send is locked and a countdown runs for the seconds in `Retry-After` |
+| Blocked | A plain warning under the question; scores and reasons are only on the admin screens |
+| Sign-in state | Access token in memory only; on load and on any 401 the app asks for a new one with the refresh cookie |
+| Theme | Fluent's light theme only; every colour is a Fluent token |
+| Reduced motion | When the system asks for less motion, animations take 1 ms, delays and staggers are dropped, and counters show their final value |
+| Phones | Tested at 375px wide: drawer navigation, steps shrink to icons, wide tables scroll inside their card |
+
+**Folder pattern:** one folder per feature. A feature never imports another feature; shared parts live in `shared/`. Data moves in three layers: component → query hook → `api/` function.
+
+```text
+frontend/src
+├── api/          one file per backend area, plus the shared fetch client and types
+├── auth/         sign-in state, token refresh, route guards
+├── app/          App, routes, the signed-in layout with the side drawer
+├── features/
+│   ├── signin/  signup/  account/
+│   ├── chat/     ChatPage, queries, components/ (nav, turn, trail, composer)
+│   └── admin/    five pages, queries, format, components/ (nav, figures, dialogs)
+└── shared/       components/, hooks/, layout/, motion/ (steps, rise, count-up)
+```
+
+The admin pages and charts load only when an admin opens them, so employees never download them.
 
 ## 6. DB schemas
 
@@ -266,60 +293,63 @@ CREATE INDEX ix_email_otps_email_created_at      ON email_otps(email, created_at
 
 ## 7. API documentation
 
+Every route starts with `/api`, so the web app owns every other path.
+
 | Method and path | Who | Job |
 |---|---|---|
-| `POST /auth/signup/request-code` | Invited lead | Email me a sign-up code |
-| `POST /auth/signup/verify` | Invited lead | Code + name + password: create the account |
-| `POST /auth/login` | Anyone | Log in |
-| `POST /auth/refresh` | Logged in | Swap a refresh token for a new pair |
-| `POST /auth/logout` | Logged in | End this login |
-| `GET /auth/me` | Logged in | Who am I? |
-| `POST /auth/change-password` | Logged in | Change own password |
-| `POST /chat` | Employee or admin | Send a message |
-| `GET /conversations` | Employee or admin | List own chats, newest first, in pages |
-| `GET /conversations/{id}` | Employee or admin | Open one of their own chats |
-| `PATCH /conversations/{id}` | Employee or admin | Rename a chat |
-| `DELETE /conversations/{id}` | Employee or admin | Delete (hide) a chat |
-| `GET /admin/users` | Admin | List users |
-| `POST /admin/users` | Admin | Add an employee (gets a temporary password) |
-| `PATCH /admin/users/{id}` | Admin | Rename, change role, disable or enable |
-| `POST /admin/users/{id}/reset-password` | Admin | New temporary password |
-| `GET /admin/analytics/overview` | Admin | Totals, model mix, cost per day |
-| `GET /admin/analytics/users` | Admin | Usage and cost per user |
-| `GET /admin/analytics/savings` | Admin | Where the money goes, and tips |
-| `GET /admin/messages` | Admin | Message log with scores and reasons, filterable |
-| `GET /health`, `GET /health/db` | Host | Is the app running? Can it reach the database? |
+| `POST /api/auth/signup/request-code` | Invited lead | Email me a sign-up code |
+| `POST /api/auth/signup/verify` | Invited lead | Code + name + password: create the account |
+| `POST /api/auth/login` | Anyone | Log in |
+| `POST /api/auth/refresh` | Logged in | Swap a refresh token for a new pair |
+| `POST /api/auth/logout` | Logged in | End this login |
+| `GET /api/auth/me` | Logged in | Who am I? |
+| `POST /api/auth/change-password` | Logged in | Change own password |
+| `POST /api/chat` | Employee or admin | Send a message |
+| `GET /api/conversations` | Employee or admin | List own chats, newest first, in pages |
+| `GET /api/conversations/{id}` | Employee or admin | Open one of their own chats |
+| `PATCH /api/conversations/{id}` | Employee or admin | Rename a chat |
+| `DELETE /api/conversations/{id}` | Employee or admin | Delete (hide) a chat |
+| `GET /api/admin/users` | Admin | List users |
+| `POST /api/admin/users` | Admin | Add an employee (gets a temporary password) |
+| `PATCH /api/admin/users/{id}` | Admin | Rename, change role, disable or enable |
+| `POST /api/admin/users/{id}/reset-password` | Admin | New temporary password |
+| `GET /api/admin/analytics/overview` | Admin | Totals, model mix, cost per day |
+| `GET /api/admin/analytics/users` | Admin | Usage and cost per user |
+| `GET /api/admin/analytics/savings` | Admin | Where the money goes, and tips |
+| `GET /api/admin/messages` | Admin | Message log with scores and reasons, filterable |
+| `GET /api/health`, `GET /api/health/db` | Host | Is the app running? Can it reach the database? |
 
 Every request except sign-up, login, refresh, logout and health sends `Authorization: Bearer <access token>`. Interactive docs are at `/docs`.
 
 ### Sign-up
 
 ```json
-// POST /auth/signup/request-code, request. Response 202, the same whether invited or not
+// POST /api/auth/signup/request-code, request. Response 202, the same whether invited or not
 {"email": "asha@example.com"}
 {"message": "If this email can sign up, a 6-digit code is on its way.", "resend_after_seconds": 60}
 
-// POST /auth/signup/verify, request. Response 201 is the same as login's
+// POST /api/auth/signup/verify, request. Response 201 is the same as login's
 {"email": "asha@example.com", "code": "482913", "full_name": "Asha Rao", "password": "<12+ characters>"}
 ```
 
-### `POST /auth/login`
+### `POST /api/auth/login`
 
 The request is a form (`username` = the email, `password`), the OAuth2 standard.
 
 ```json
 // response 200
-{"access_token": "<JWT>", "token_type": "bearer", "expires_in": 900,
- "refresh_token": "<random>", "refresh_expires_in": 604800, "must_change_password": false}
+{"access_token": "<JWT>", "token_type": "bearer", "expires_in": 900, "must_change_password": false}
+// plus the header: Set-Cookie: refresh_token=<random>; Path=/api/auth; HttpOnly; SameSite=Strict; Max-Age=604800
 ```
 
-`POST /auth/refresh` takes `{"refresh_token": "..."}` and returns the same shape. `POST /auth/logout` takes the same body and returns 204.
+`POST /api/auth/refresh` reads the cookie, sets a new one and returns the same body. `POST /api/auth/logout` ends that login, clears the cookie and returns 204. The web app calls refresh when it opens and whenever a request gets a 401, so a reload keeps the person signed in.
 
-### `POST /chat`
+### `POST /api/chat`
 
 ```json
-// request. conversation_id is null for a new chat. At most 4,000 characters
-{"conversation_id": null, "message": "My PAN is ABCDE1234F. How do I update it?"}
+// request. conversation_id is null for a new chat. At most 4,000 characters.
+// model_preference: "auto" (the router decides, the default), "small" or "large"
+{"conversation_id": null, "message": "My PAN is ABCDE1234F. How do I update it?", "model_preference": "auto"}
 
 // response 200, answered
 {"status": "answered", "conversation_id": 12, "message_id": 40,
@@ -335,15 +365,15 @@ The request is a form (`username` = the email, `password`), the OAuth2 standard.
 
 Blocked is also a 200, because the gateway did its job correctly. The user never sees scores or reasons: they would help an attacker.
 
-### `GET /conversations` and `GET /conversations/{id}`
+### `GET /api/conversations` and `GET /api/conversations/{id}`
 
 ```json
-// GET /conversations?limit=20&offset=0, response 200
+// GET /api/conversations?limit=20&offset=0, response 200
 {"conversations": [{"id": 12, "title": "My PAN is [PAN_NUMBER]. How do I update it?",
                     "created_at": "2026-12-11T09:30:00Z", "updated_at": "2026-12-11T09:31:00Z"}],
  "has_more": false}
 
-// GET /conversations/12, response 200. Latest 200 messages, oldest first
+// GET /api/conversations/12, response 200. Latest 200 messages, oldest first
 {"conversation": {"id": 12, "title": "...", "created_at": "...", "updated_at": "..."},
  "messages": [{"id": 40, "created_at": "2026-12-11T09:30:00Z", "status": "answered",
                "question": "My PAN is [PAN_NUMBER]. How do I update it?",
@@ -356,21 +386,21 @@ Someone else's chat, a deleted chat and a missing chat all give the same 404.
 ### Admin endpoints
 
 ```json
-// POST /admin/users, request. Response 201
+// POST /api/admin/users, request. Response 201
 {"email": "asha@example.com", "full_name": "Asha Rao", "role": "employee"}
 {"user": {"id": 7, "email": "asha@example.com", "...": "..."}, "temporary_password": "<shown once>"}
 
-// GET /admin/analytics/overview?days=30, response 200 (shortened)
+// GET /api/admin/analytics/overview?days=30, response 200 (shortened)
 {"totals": {"messages": 11, "active_users": 3, "answered": 8, "blocked_input": 1,
             "blocked_output": 1, "errors": 1, "masked": 1, "cost_usd": "0.010500"},
  "by_model": [{"model": "gemini-3.8-flash", "messages": 4, "cost_usd": "0.010500"}],
  "by_day": [{"day": "2026-12-14", "messages": 11, "blocked": 2, "cost_usd": "0.010500"}]}
 
-// GET /admin/analytics/users?days=30: per user messages, blocked, masked,
+// GET /api/admin/analytics/users?days=30: per user messages, blocked, masked,
 //   small vs large model, tokens, cost_usd, last_active. Most expensive first
-// GET /admin/messages?status=blocked_input&min_severity=high&masked_only=false&user_id=7
+// GET /api/admin/messages?status=blocked_input&min_severity=high&masked_only=false&user_id=7
 //   every field of each message, newest first, including chats the user deleted
-// GET /admin/analytics/savings?days=30, response 200 (shortened)
+// GET /api/admin/analytics/savings?days=30, response 200 (shortened)
 {"large_model_cost_usd": "0.010500",
  "by_route_reason": [{"reason": "hard word: compare", "messages": 3, "cost_usd": "0.007875"}],
  "fallback_messages": 1, "cheaper_model": "gemini-3.5-flash-lite",
@@ -399,7 +429,7 @@ All errors look like this: `{"error": {"code": "rate_limited", "message": "Too m
 | 429 | `rate_limited` | Over a limit (section 11). The `Retry-After` header gives the seconds to wait |
 | 500 | `error` | Something broke; no details are shown |
 | 503 | `model_unavailable` | No AI model answered |
-| 503 | `database_down` | `/health/db` can't reach the database |
+| 503 | `database_down` | `/api/health/db` can't reach the database |
 
 ## 8. PII (regex patterns)
 
@@ -508,7 +538,7 @@ answer = result.output_text
 
 | Who | Limit | Stops |
 |---|---|---|
-| Each user, `/chat` | 10 a minute, 200 a day | One user, or a stolen token, running up the bill |
+| Each user, `/api/chat` | 10 a minute, 200 a day | One user, or a stolen token, running up the bill |
 | Each user, blocked attacks | 5 in an hour → paused for the rest of the hour | Probing the injection detector |
 | Each IP address + email, login | 5 tries per 15 minutes | Password guessing on one account |
 | Each IP address, login | 30 tries per 15 minutes | One machine trying many accounts |
@@ -541,27 +571,28 @@ Prices are from Google's pricing page (Standard tier, December 2026) and live in
 
 All reports are SQL aggregates on `messages` (`COUNT(*) FILTER (WHERE ...)`, `GROUP BY`), helped by the date and user indexes.
 
-## 13. Deployment (to confirm after the deployment lecture)
+## 13. Deployment (planned: steps D1 to D5 in `docs/deployment-plan.html`)
 
 ```text
 ┌────────────────┐     ┌──────────────┐     ┌─────────────────────┐
-│ Code on GitHub │ ──► │ Docker build │ ──► │ Hugging Face Spaces │
-│ (no secrets)   │     │              │     │ (adds the secrets)  │
+│ Code on GitHub │ ──► │ Cloud Build  │ ──► │ Artifact Registry   │
+│ (no secrets)   │     │ Docker image │     │ (image store)       │
 └────────────────┘     └──────────────┘     └──────────┬──────────┘
                                                        │
                                                        ▼
-                                            ┌─────────────────────┐
-                                            │ Neon PostgreSQL     │
-                                            │ (outside the box)   │
-                                            └─────────────────────┘
+┌────────────────┐     ┌──────────────┐     ┌─────────────────────┐
+│ Neon Postgres  │ ◄── │ Cloud Run    │ ◄── │ Secret Manager      │
+│ (Singapore)    │     │ ai-dome      │     │ (secrets as env)    │
+└────────────────┘     └──────────────┘     └─────────────────────┘
 ```
 
-- **One Docker container** runs both programs. Streamlit is public on port 7860. FastAPI is private on port 8000.
-- **Host:** Hugging Face Spaces, which needs the $9 a month PRO plan for Docker. **Not decided yet;** one month at submission is enough.
-- **Database:** Neon (hosted PostgreSQL), outside the container, because the container's disk is wiped on restart. Migrations run with `alembic upgrade head` before the app starts.
-- **Small model:** CPU-only `torch`, with the SmolLM2 weights downloaded into the image when it is built.
-- **Real client addresses:** uvicorn runs with `--proxy-headers`, otherwise every request looks like it comes from Hugging Face's proxy and all users share one login limit.
-- **Secrets** live in the host's settings, never in code: `DATABASE_URL`, `JWT_SECRET`, `GEMINI_API_KEY`, `SIGNUP_ALLOWED`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `EMAIL_FROM`, plus `ENVIRONMENT=production` and `EMAIL_BACKEND=smtp`. In production the app refuses to start without a Gemini key or with codes going to the log.
+- **One container** runs everything: the built React app, the API, the detector and the small model. A multi-stage Dockerfile builds the web app with Node, then copies it into a slim Python 3.12 image with CPU-only `torch` and the SmolLM2 weights.
+- **Host:** Google **Cloud Run** in Singapore (`asia-southeast1`), next to the database, because one chat makes about ten database calls. It scales to zero when idle, so it costs nothing between demos; the first visit after idle time is slow while the model loads.
+- **Size (to measure in D1):** 2 vCPU, 4 GiB, up to 10 requests at a time per instance, at most 2 instances, one uvicorn worker so the model is loaded once.
+- **Database:** Neon (hosted PostgreSQL), with a `main` branch for production and a `staging` branch. Migrations and the first admin are run once from a laptop with `alembic upgrade head` and `python -m app.cli create-admin`.
+- **Real client addresses:** the rate limits read the client address from Google's proxy header, otherwise every user would share one login limit.
+- **Secrets** are typed into Secret Manager by the owner, never written in code or chat: `DATABASE_URL`, `JWT_SECRET`, `GEMINI_API_KEY`, `SMTP_PASSWORD`. Plain settings: `ENVIRONMENT=production`, `EMAIL_BACKEND=smtp`, `SIGNUP_ALLOWED`, `SMTP_USERNAME`, `EMAIL_FROM`. In production the app refuses to start without a Gemini key or with codes going to the log.
+- **Spend guard:** a Google budget alert at ₹1,000.
 
 **Before going live, check that:**
 
@@ -571,6 +602,7 @@ All reports are SQL aggregates on `messages` (`COUNT(*) FILTER (WHERE ...)`, `GR
 - [ ] a sign-up code arrives by email, and an email not on the invite list gets none
 - [ ] the 11th chat in a minute gets a 429
 - [ ] users and chats are still there after a restart
+- [ ] a reload keeps the person signed in, and sign-out clears the cookie
 
 ## 14. Key decisions and limits
 
@@ -585,7 +617,8 @@ All reports are SQL aggregates on `messages` (`COUNT(*) FILTER (WHERE ...)`, `GR
 | Invite-only OTP sign-up | Leads can join by themselves without strangers running up the bill | Each new lead's email must be added to the list |
 | Rate-limit counters in PostgreSQL, not Redis | No extra service; survives restarts; shared by all workers | Fine for tens of users, not for thousands of requests a second |
 | Cost saved per message at write time | Price changes (like 1 Jan 2027) never rewrite history | The price table must be updated when Google changes prices |
-| Streamlit instead of React | Faster to build | Less control over the look |
+| React + Fluent 2 instead of Streamlit | Full control of the chat, the admin tables and the motion; a familiar Microsoft look | A JavaScript build step and a second language |
+| Refresh token in an HttpOnly cookie | Page scripts, and so an XSS bug, can't read it | The web app must share the API's address |
 | One backend, one container | Simple to build and deploy | Parts can't grow separately |
 
 **Known limits:**
@@ -610,3 +643,7 @@ All reports are SQL aggregates on `messages` (`COUNT(*) FILTER (WHERE ...)`, `GR
 | History: last 5 questions | Last 3 (setting) | Fewer tokens per request; can be raised |
 | Delete chat (not specified) | Hide with `deleted_at` | Keeps the audit trail |
 | No cost tracking | Exact model, tokens and cost on every message | Needed to find savings; Gemini's price doubles in 2027 |
+| Streamlit UI on its own port | React app served by the backend at the same address | Better chat and admin screens; one port, no CORS |
+| Routes at the root (`/chat`) | Every route under `/api` | The web app owns every other path, so page links survive a reload |
+| Refresh token in the request body | HttpOnly cookie on `/api/auth` | Page code can't read or leak it |
+| Hugging Face Spaces | Google Cloud Run + Neon, Singapore | The course's platform; scales to zero; secrets in Secret Manager |

@@ -124,7 +124,7 @@
 <h2 id="theme">Theme</h2>
 <table>
   <tr><th style="width:220px">Part</th><th>Choice</th></tr>
-  <tr><td>Theme</td><td><code>webLightTheme</code> now; <code>webDarkTheme</code> is one switch away later. Both are Microsoft's, contrast-checked</td></tr>
+  <tr><td>Theme</td><td><code>webLightTheme</code> only (Microsoft's, contrast-checked). No dark theme in version 1</td></tr>
   <tr><td>Colour</td><td>Only Fluent <b>tokens</b> in code (<code>tokens.colorBrandBackground</code>, <code>tokens.colorPaletteRedBackground3</code>), never hex values. Changing the brand colour later means passing a new brand ramp to <code>createLightTheme</code>, and every component follows</td></tr>
   <tr><td>Meaning of colour</td><td>Brand blue: actions and our model; warning (yellow): data was hidden; success (green): checks passed; danger (red): blocked. Every badge also has words, so colour is never the only signal</td></tr>
   <tr><td>Type</td><td>Segoe UI Variable on Windows, the system font elsewhere (Fluent's own stack). The type ramp is Fluent's: <code>Title2</code>, <code>Subtitle1</code>, <code>Body1</code>, <code>Caption1</code> components, no custom sizes</td></tr>
@@ -151,8 +151,8 @@
 <table>
   <tr><th style="width:250px">Library</th><th style="width:90px">Version</th><th>Used for</th></tr>
   <tr><td>Vite + React + TypeScript (strict)</td><td>8.4 / 19.3 / 7.0</td><td>Build, UI, type safety</td></tr>
-  <tr><td><code>@fluentui/react-components</code></td><td>9.75</td><td>All standard components, theme, <code>makeStyles</code> for styling</td></tr>
-  <tr><td><code>@fluentui/react-nav</code></td><td>9.4</td><td>Sidebars</td></tr>
+  <tr><td><code>@fluentui/react-components</code></td><td>9.75</td><td>All standard components including NavDrawer, theme, <code>makeStyles</code> for styling</td></tr>
+  <tr><td><code>@fluentui/react-motion-components-preview</code></td><td>0.15</td><td>Slide, Scale and Stagger for the few entrances</td></tr>
   <tr><td><code>@fluentui-copilot/react-copilot</code></td><td>0.30</td><td>Chat messages, chat input, prompt starters</td></tr>
   <tr><td><code>@fluentui/react-charts</code></td><td>9.3</td><td>Admin charts (loaded only on admin pages)</td></tr>
   <tr><td><code>@fluentui/react-icons</code></td><td>2.0</td><td>Icons</td></tr>
@@ -162,16 +162,39 @@
 </table>
 <p class="warn">The Copilot packages are still version 0.x, so Microsoft may change their props between releases. We pin exact versions in <code>package.json</code> and keep their use inside our own <code>features/chat</code> components, so an upgrade touches one folder.</p>
 
-<h3>Folders</h3>
+<h3>Folders (as built)</h3>
+<p>One folder per feature. A feature never imports another feature; anything two features need moves to <code>shared/</code>. Data moves in three layers: component → query hook (<code>queries.ts</code>) → <code>api/</code> function.</p>
 <pre>frontend/src/
-  api/          client.ts (the only fetch), schema.d.ts (generated), auth.ts chat.ts conversations.ts admin.ts
-  auth/         AuthProvider.tsx, RequireAuth.tsx
-  features/
-    chat/       ChatPage, Thread, CheckTrail, MaskedText, Composer, ModelPicker, ChatNav
-    signin/  signup/  account/
-    admin/      AdminLayout, OverviewPage, PeoplePage, MessageLogPage, SavingsPage, EmployeesPage
-  app/          App.tsx (FluentProvider + QueryClientProvider + Router), routes.tsx
-  main.tsx</pre>
+├── main.tsx
+├── api/                  the only code that calls the backend
+│   ├── client.ts           fetch wrapper, token in memory, one shared refresh, ApiError
+│   ├── schema.d.ts         generated from FastAPI's /openapi.json
+│   ├── types.ts            the shapes the screens use
+│   └── auth.ts  chat.ts  admin.ts
+├── auth/                 AuthProvider, useAuth, guards (RequireAuth, RedirectIfSignedIn)
+├── app/
+│   ├── App.tsx             FluentProvider (light theme), QueryClient, router
+│   ├── routes.tsx          admin pages load lazily
+│   ├── layouts/AppLayout.tsx   side drawer, account menu, toasts
+│   └── NotFoundPage.tsx
+├── features/
+│   ├── signin/  signup/  account/      one page each
+│   ├── chat/
+│   │   ├── ChatPage.tsx  queries.ts
+│   │   └── components/     ChatNav, ChatMenu, ChatEmpty, Turn, PendingTurn,
+│   │                       CheckTrail, Composer, ModelPicker
+│   └── admin/
+│       ├── OverviewPage  PeoplePage  MessageLogPage  SavingsPage  EmployeesPage
+│       ├── queries.ts  format.ts  usePeriod.ts
+│       └── components/     AdminNav, AdminPage, PeriodPicker, Figure, Badges,
+│                           AddPersonDialog, TempPasswordDialog, styles
+└── shared/
+    ├── components/         AuthShell, Brand, MaskedText, PasswordInput, RouterLink, …
+    ├── hooks/              useCountdown, useMediaQuery
+    ├── layout/             PageHeader, NavButton, navContext
+    ├── motion/             GatewaySteps, Rise, StaggerIn, CountUp, useReducedMotion
+    ├── hiddenData.ts       [PAN_NUMBER] markers → names and tags
+    └── errors.ts           ApiError → plain words and field errors</pre>
 
 <h3>Rules</h3>
 <table>
@@ -220,7 +243,7 @@ function refreshOnce(): Promise&lt;boolean&gt; {   <span class="c">// several 40
   <tr><td>F3</td><td>Sign in, sign up, password</td><td>The auth screens above with every error state</td></tr>
   <tr><td>F4</td><td>Chat</td><td>NavDrawer, messages, gateway steps animation, check trail, ChatInput, model picker, prompt starters, all states, narrow screens</td></tr>
   <tr><td>F5</td><td>Admin</td><td>Overview, people, message log, savings, employees</td></tr>
-  <tr><td>F6</td><td>Polish and HLD</td><td>Keyboard pass, reduced-motion pass, dark theme check, HLD UI section updated</td></tr>
+  <tr><td>F6</td><td>Polish and HLD</td><td>Keyboard pass, reduced-motion pass, HLD UI section updated</td></tr>
 </table>
 </main>
 </body>

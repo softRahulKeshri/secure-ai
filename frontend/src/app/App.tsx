@@ -10,6 +10,11 @@ const useGlobalStyles = makeStaticStyles({
   // The theme background fills the screen. Set here, not as a className on FluentProvider:
   // Fluent copies that className onto every popup layer, which would then cover the page.
   '#root > .fui-FluentProvider': { minHeight: '100vh' },
+  // Plain CSS transitions stop when someone asked their system for less motion. Fluent's motion
+  // components, spinner and skeleton already handle this themselves.
+  '@media (prefers-reduced-motion: reduce)': {
+    '*, *::before, *::after': { transitionDuration: '1ms !important', scrollBehavior: 'auto !important' },
+  },
 })
 
 const queryClient = new QueryClient({
