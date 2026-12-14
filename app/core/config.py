@@ -43,6 +43,15 @@ class Settings(BaseSettings):
     small_model_id: str = "HuggingFaceTB/SmolLM2-360M-Instruct"
     small_model_max_new_tokens: int = Field(default=200, ge=20, le=1000)
 
+    # Rate limits (false only for local experiments)
+    rate_limit_enabled: bool = True
+    chat_per_minute: int = Field(default=10, ge=1)
+    chat_per_day: int = Field(default=200, ge=1)
+    chat_blocked_per_hour: int = Field(default=5, ge=1)  # blocked attacks: then a 1-hour pause
+    login_per_ip: int = Field(default=30, ge=1)          # per 15 minutes, all emails from one address
+    login_per_account: int = Field(default=5, ge=1)      # per 15 minutes, one email from one address
+    signup_per_ip: int = Field(default=10, ge=1)         # per hour, sign-up requests and verifies
+
     # Email: "console" prints emails to the log (development), "smtp" really sends them
     email_backend: Literal["console", "smtp"] = "console"
     smtp_host: str = "smtp.gmail.com"

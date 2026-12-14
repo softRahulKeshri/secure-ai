@@ -5,7 +5,7 @@ from typing import Annotated
 from fastapi import APIRouter, BackgroundTasks, Depends, status
 from fastapi.security import OAuth2PasswordRequestForm
 
-from app.api.deps import DbSession, LoggedInUser
+from app.api.deps import ClientIp, DbSession, LoggedInUser
 from app.core.config import get_settings
 from app.models import User
 from app.schemas.auth import (
@@ -17,6 +17,7 @@ from app.schemas.auth import (
     TokenResponse,
 )
 from app.schemas.user import UserOut
+from app.services import rate_limit_service as limits
 from app.services import signup_service, token_service, user_service
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -35,8 +36,9 @@ def _token_response(user: User, pair: token_service.TokenPair) -> TokenResponse:
 @router.post("/signup/request-code", response_model=SignupCodeResponse,
              status_code=status.HTTP_202_ACCEPTED)
 def request_signup_code(body: SignupCodeRequest, background: BackgroundTasks,
-                        db: DbSession) -> SignupCodeResponse:
+                        db: DbSession, ip: ClientIp) -> SignupCodeResponse:
     """Step 1: email me a 6-digit code. The reply is the same whether or not you're invited."""
+    limits.hit(db, limits.signup_ip(), ip)
     result = signup_service.request_code(db, body.email)
     if result is not None:
         background.add_task(signup_service.send_code_email, *result)  # sent after we reply
@@ -47,15 +49,19 @@ def request_signup_code(body: SignupCodeRequest, background: BackgroundTasks,
 
 
 @router.post("/signup/verify", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
-def verify_signup(body: SignupVerifyRequest, db: DbSession) -> TokenResponse:
+def verify_signup(body: SignupVerifyRequest, db: DbSession, ip: ClientIp) -> TokenResponse:
     """Step 2: send the code, your name and a password. Creates your account and logs you in."""
+    limits.hit(db, limits.signup_ip(), ip)
     user = signup_service.verify_and_create(db, body.email, body.code, body.full_name, body.password)
     return _token_response(user, token_service.issue_tokens(db, user))
 
 
 @router.post("/login", response_model=TokenResponse)
-def login(form: Annotated[OAuth2PasswordRequestForm, Depends()], db: DbSession) -> TokenResponse:
+def login(form: Annotated[OAuth2PasswordRequestForm, Depends()], db: DbSession,
+          ip: ClientIp) -> TokenResponse:
     """Log in with email (in the "username" field) and password."""
+    limits.hit(db, limits.login_ip(), ip)
+    limits.hit(db, limits.login_account(), f"{ip}:{form.username.strip().lower()[:100]}")
     user = user_service.authenticate(db, form.username, form.password)
     return _token_response(user, token_service.issue_tokens(db, user))
 

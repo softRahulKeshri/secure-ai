@@ -18,6 +18,7 @@ from app.models import Conversation, Message, MessageStatus, Severity, User
 from app.providers.base import ProviderResult
 from app.providers.registry import get_provider
 from app.schemas.chat import ChatResponse
+from app.services import rate_limit_service as limits
 from app.services.conversation_service import get_own_conversation
 from app.services.prompts import build_system_prompt
 
@@ -52,6 +53,7 @@ def handle_message(db: Session, user: User, text: str, conversation_id: int | No
         message.block_reason = _reason(decision["log_reasons"])
         _save(db, message, started)
         logger.info("Question blocked: %s", message.block_reason)
+        limits.record(db, limits.chat_blocked(), str(user.id))  # too many: the user is paused
         return ChatResponse(status="blocked", conversation_id=conversation.id, message_id=message.id,
                             user_message=decision["user_message"])
 

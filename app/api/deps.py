@@ -3,7 +3,7 @@
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import Depends
+from fastapi import Depends, Request
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 
@@ -11,6 +11,7 @@ from app.core.errors import AppError
 from app.core.security import decode_access_token
 from app.db.session import get_db
 from app.models import User, UserRole
+from app.services import rate_limit_service as limits
 
 # Reads "Authorization: Bearer <token>" and powers Swagger's Authorize button
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login", auto_error=False)
@@ -53,3 +54,21 @@ def get_admin_user(user: Annotated[User, Depends(get_current_user)]) -> User:
 LoggedInUser = Annotated[User, Depends(get_logged_in_user)]
 CurrentUser = Annotated[User, Depends(get_current_user)]
 AdminUser = Annotated[User, Depends(get_admin_user)]
+
+
+def client_ip(request: Request) -> str:
+    """The caller's address. Behind a proxy, uvicorn's --proxy-headers fills this in correctly."""
+    return request.client.host if request.client else "unknown"
+
+
+def get_chat_user(user: CurrentUser, db: DbSession) -> User:
+    """A user who may chat now: not paused for attacks, and under the per-minute and per-day limits."""
+    who = str(user.id)
+    limits.check(db, limits.chat_blocked(), who)
+    limits.hit(db, limits.chat_minute(), who)
+    limits.hit(db, limits.chat_day(), who)
+    return user
+
+
+ChatUser = Annotated[User, Depends(get_chat_user)]
+ClientIp = Annotated[str, Depends(client_ip)]
