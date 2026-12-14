@@ -17,6 +17,23 @@ settings = get_settings()
 setup_logging(settings.log_level)
 logger = logging.getLogger("app")
 
+# Sent with every response. The web app loads only its own files and calls only its own API, so
+# the policy can be strict: no outside scripts, no framing by other sites. 'unsafe-inline' for
+# styles only, because Fluent writes its CSS into <style> tags at runtime.
+SECURITY_HEADERS = {
+    "Content-Security-Policy": (
+        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+        "img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; "
+        "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+    ),
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+}
+# Production is HTTPS only (Cloud Run), so tell browsers never to try plain HTTP for a year
+HSTS = "max-age=31536000; includeSubDomains"
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -27,8 +44,11 @@ async def lifespan(app: FastAPI):
 
 
 def create_app() -> FastAPI:
+    # The API docs are for development: in production they would hand anyone a map of every route
+    production = settings.environment == "production"
     app = FastAPI(title=settings.app_name, version=settings.app_version, lifespan=lifespan,
-                  docs_url="/api/docs", redoc_url=None, openapi_url="/api/openapi.json")
+                  docs_url=None if production else "/api/docs", redoc_url=None,
+                  openapi_url=None if production else "/api/openapi.json")
 
     register_error_handlers(app)
 
@@ -41,6 +61,9 @@ def create_app() -> FastAPI:
             response = await call_next(request)
             duration_ms = (time.perf_counter() - start) * 1000
             response.headers["X-Request-ID"] = request_id
+            response.headers.update(SECURITY_HEADERS)
+            if production:
+                response.headers["Strict-Transport-Security"] = HSTS
             logger.info("%s %s -> %s in %.0f ms", request.method, request.url.path,
                         response.status_code, duration_ms)
             return response

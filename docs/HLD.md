@@ -571,7 +571,22 @@ Prices are from Google's pricing page (Standard tier, December 2026) and live in
 
 All reports are SQL aggregates on `messages` (`COUNT(*) FILTER (WHERE ...)`, `GROUP BY`), helped by the date and user indexes.
 
-## 13. Deployment (planned: steps D1 to D5 in `docs/deployment-plan.html`)
+## 13. Deployment (live since 15 Dec 2026)
+
+| Environment | Link | Database |
+|---|---|---|
+| Production | https://ai-dome-858140275028.asia-southeast1.run.app | Neon branch `main` |
+| Staging | https://ai-dome-staging-858140275028.asia-southeast1.run.app | Neon branch `staging` |
+
+Both run the same image (`ai-dome/app:v2`). Every new image goes to staging first, then production:
+
+```bash
+bash deploy/deploy.sh build v3
+bash deploy/deploy.sh deploy staging v3
+bash deploy/deploy.sh deploy prod v3
+```
+
+Secrets are added or rotated with `bash deploy/create-secrets.sh`.
 
 ```text
 ┌────────────────┐     ┌──────────────┐     ┌─────────────────────┐
@@ -588,20 +603,24 @@ All reports are SQL aggregates on `messages` (`COUNT(*) FILTER (WHERE ...)`, `GR
 
 - **One container** runs everything: the built React app, the API, the detector and the small model. A multi-stage Dockerfile builds the web app with Node, then copies it into a slim Python 3.12 image with CPU-only `torch` and the SmolLM2 weights.
 - **Host:** Google **Cloud Run** in Singapore (`asia-southeast1`), next to the database, because one chat makes about ten database calls. It scales to zero when idle, so it costs nothing between demos; the first visit after idle time is slow while the model loads.
-- **Size (to measure in D1):** 2 vCPU, 4 GiB, up to 10 requests at a time per instance, at most 2 instances, one uvicorn worker so the model is loaded once.
+- **Size (measured in D1, peak 586 MB):** 2 vCPU, 2 GiB, CPU boost at start-up, up to 10 requests at a time per instance, at most 2 instances, one uvicorn worker so the model is loaded once.
 - **Database:** Neon (hosted PostgreSQL), with a `main` branch for production and a `staging` branch. Migrations and the first admin are run once from a laptop with `alembic upgrade head` and `python -m app.cli create-admin`.
 - **Real client addresses:** the rate limits read the client address from Google's proxy header, otherwise every user would share one login limit.
 - **Secrets** are typed into Secret Manager by the owner, never written in code or chat: `DATABASE_URL`, `JWT_SECRET`, `GEMINI_API_KEY`, `SMTP_PASSWORD`. Plain settings: `ENVIRONMENT=production`, `EMAIL_BACKEND=smtp`, `SIGNUP_ALLOWED`, `SMTP_USERNAME`, `EMAIL_FROM`. In production the app refuses to start without a Gemini key or with codes going to the log.
-- **Spend guard:** a Google budget alert at ₹1,000.
+- **Spend guard:** a Google budget alert at ₹1,000, and the image store keeps only the newest 5 images.
+- **Gemini model:** `gemini-3.5-flash-lite`, because `gemini-3.8-flash` was often overloaded for free-tier keys. Changed with `GEMINI_MODEL` at deploy time.
+- **Production hardening:** the API docs (`/api/docs`, `/api/openapi.json`) are off, and every response carries a strict Content-Security-Policy, `X-Frame-Options: DENY` and HSTS.
+- **Accounts:** the app runs as its own service account `ai-dome-run`, which can read only its own six secrets.
+- **Measured on staging:** Gemini answers in about 3 to 7 s, attacks are blocked in 0.35 s, and the small model takes about 38 s on a cold start, then about 7 s.
 
-**Before going live, check that:**
+**Live checks** (ticked ones were run on staging and production):
 
-- [ ] a fake PAN shows as `[PAN_NUMBER]` on screen and in the database
-- [ ] a known attack is blocked and appears in the admin message log
+- [x] a fake PAN shows as `[PAN_NUMBER]` on screen and in the database
+- [x] a known attack is blocked and appears in the admin message log
 - [ ] an employee can't open admin pages or another person's chat
 - [ ] a sign-up code arrives by email, and an email not on the invite list gets none
 - [ ] the 11th chat in a minute gets a 429
-- [ ] users and chats are still there after a restart
+- [x] users and chats are still there after a restart (Neon keeps them outside the container)
 - [ ] a reload keeps the person signed in, and sign-out clears the cookie
 
 ## 14. Key decisions and limits
