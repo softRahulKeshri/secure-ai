@@ -5,7 +5,7 @@ import { Fragment, type MouseEvent } from 'react'
 import { useNavigate } from 'react-router'
 import type { Conversation } from '../../../api/types'
 import { useNav } from '../../../shared/layout/navContext'
-import { plainText } from '../hiddenData'
+import { plainText } from '../../../shared/hiddenData'
 import { useConversationList } from '../queries'
 
 const useStyles = makeStyles({

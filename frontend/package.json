@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@fluentui-copilot/react-copilot": "0.30.5",
+    "@fluentui/react-charts": "9.3.30",
     "@fluentui/react-components": "9.75.3",
     "@fluentui/react-icons": "2.0.348",
     "@fluentui/react-motion-components-preview": "0.15.11",

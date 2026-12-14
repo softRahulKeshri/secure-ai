@@ -19,7 +19,7 @@ import { ChatMenu } from './components/ChatMenu'
 import { Composer, type Problem } from './components/Composer'
 import { PendingTurn } from './components/PendingTurn'
 import { Turn } from './components/Turn'
-import { plainText } from './hiddenData'
+import { plainText } from '../../shared/hiddenData'
 import { addReplyToCache, chatKeys, useConversation } from './queries'
 
 const useStyles = makeStyles({

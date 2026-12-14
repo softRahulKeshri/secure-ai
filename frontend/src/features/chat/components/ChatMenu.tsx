@@ -9,7 +9,7 @@ import { useNavigate } from 'react-router'
 import type { Conversation } from '../../../api/types'
 import { errorText } from '../../../shared/errors'
 import { TOASTER_ID } from '../../../shared/layout/navContext'
-import { plainText } from '../hiddenData'
+import { plainText } from '../../../shared/hiddenData'
 import { useDeleteChat, useRenameChat } from '../queries'
 
 export function ChatMenu({ chat }: { chat: Conversation }) {

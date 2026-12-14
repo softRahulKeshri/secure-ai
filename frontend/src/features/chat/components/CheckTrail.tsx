@@ -4,7 +4,7 @@ import { Scale, Stagger } from '@fluentui/react-motion-components-preview'
 import { Bot16Regular, EyeOff16Regular, ShieldCheckmark16Regular, ShieldDismiss16Regular } from '@fluentui/react-icons'
 import type { ReactElement } from 'react'
 import type { Message } from '../../../api/types'
-import { hiddenName, hiddenTypes, modelName } from '../hiddenData'
+import { hiddenName, hiddenTypes, modelName } from '../../../shared/hiddenData'
 
 const useStyles = makeStyles({
   trail: { display: 'flex', gap: tokens.spacingHorizontalXS, flexWrap: 'wrap', justifyContent: 'flex-end' },

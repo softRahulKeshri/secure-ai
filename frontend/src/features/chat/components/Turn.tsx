@@ -8,7 +8,7 @@ import type { Message } from '../../../api/types'
 import { TOASTER_ID } from '../../../shared/layout/navContext'
 import { Rise } from '../../../shared/motion/Rise'
 import { CheckTrail } from './CheckTrail'
-import { MaskedText } from './MaskedText'
+import { MaskedText } from '../../../shared/components/MaskedText'
 
 const useStyles = makeStyles({
   turn: { display: 'flex', flexDirection: 'column', gap: tokens.spacingVerticalS },

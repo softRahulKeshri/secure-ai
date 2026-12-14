@@ -8,6 +8,7 @@ import { DataBarVertical20Regular, Key20Regular, MoreHorizontal20Regular, SignOu
 import { useMemo, useState, type MouseEvent } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router'
 import { useAuth } from '../../auth/useAuth'
+import { AdminNav } from '../../features/admin/components/AdminNav'
 import { ChatNav } from '../../features/chat/components/ChatNav'
 import { Brand } from '../../shared/components/Brand'
 import { useMediaQuery } from '../../shared/hooks/useMediaQuery'
@@ -31,7 +32,9 @@ export function AppLayout() {
   const narrow = useMediaQuery('(max-width: 899px)')
   const [open, setOpen] = useState(false)
   const nav = useMemo(() => ({ narrow, openNav: () => setOpen(true), closeNav: () => setOpen(false) }), [narrow])
-  const selected = pathname.startsWith('/admin') ? 'admin' : pathname.split('/')[2] ?? ''
+  const inAdmin = pathname.startsWith('/admin')
+  // /admin/messages → "messages", /admin → "overview", /chat/12 → "12"
+  const selected = inAdmin ? pathname.split('/')[2] || 'overview' : pathname.split('/')[2] ?? ''
 
   const go = (to: string) => (e: MouseEvent) => {
     e.preventDefault()
@@ -45,9 +48,9 @@ export function AppLayout() {
         <NavDrawer className={s.drawer} type={narrow ? 'overlay' : 'inline'} open={narrow ? open : true}
           onOpenChange={(_, data) => setOpen(data.open)} selectedValue={selected}>
           <NavDrawerHeader><div className={s.brand}><Brand /></div></NavDrawerHeader>
-          <ChatNav />
+          {inAdmin ? <AdminNav /> : <ChatNav />}
           <NavDrawerFooter>
-            {user?.role === 'admin' && (
+            {user?.role === 'admin' && !inAdmin && (
               <>
                 <NavDivider />
                 <NavItem value="admin" href="/admin" onClick={go('/admin')} icon={<DataBarVertical20Regular />}>Admin</NavItem>
