@@ -1,12 +1,16 @@
-import { FluentProvider, makeStaticStyles, makeStyles, webLightTheme } from '@fluentui/react-components'
+import { FluentProvider, makeStaticStyles, webLightTheme } from '@fluentui/react-components'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { RouterProvider } from 'react-router'
 import { ApiError } from '../api/client'
 import { AuthProvider } from '../auth/AuthProvider'
 import { router } from './routes'
 
-const useGlobalStyles = makeStaticStyles({ body: { margin: 0 } })
-const useStyles = makeStyles({ root: { minHeight: '100vh' } }) // the theme background fills the screen
+const useGlobalStyles = makeStaticStyles({
+  body: { margin: 0 },
+  // The theme background fills the screen. Set here, not as a className on FluentProvider:
+  // Fluent copies that className onto every popup layer, which would then cover the page.
+  '#root > .fui-FluentProvider': { minHeight: '100vh' },
+})
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -20,9 +24,8 @@ const queryClient = new QueryClient({
 
 export function App() {
   useGlobalStyles()
-  const s = useStyles()
   return (
-    <FluentProvider theme={webLightTheme} className={s.root}>
+    <FluentProvider theme={webLightTheme}>
       <QueryClientProvider client={queryClient}>
         <AuthProvider>
           <RouterProvider router={router} />

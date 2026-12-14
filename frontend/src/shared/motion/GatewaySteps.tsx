@@ -8,9 +8,14 @@ import { GATEWAY_STEPS } from './steps'
 import { useReducedMotion } from './useReducedMotion'
 
 
+const NARROW = '@media (max-width: 599px)'
+
 const useStyles = makeStyles({
   row: { display: 'flex', alignItems: 'flex-start' },
-  step: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '6px', width: '76px', flexShrink: 0, textAlign: 'center' },
+  step: {
+    display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '6px', width: '76px', flexShrink: 0, textAlign: 'center',
+    [NARROW]: { width: 'auto' },
+  },
   dot: {
     width: '40px', height: '40px', borderRadius: tokens.borderRadiusCircular, display: 'grid', placeItems: 'center',
     position: 'relative', backgroundColor: tokens.colorNeutralBackground1, color: tokens.colorNeutralForeground3,
@@ -34,6 +39,7 @@ const useStyles = makeStyles({
   line: {
     flex: 1, height: '2px', marginTop: '19px', minWidth: '12px', position: 'relative', overflow: 'hidden',
     backgroundColor: tokens.colorNeutralStroke2,
+    [NARROW]: { minWidth: '6px' },
   },
   fill: {
     position: 'absolute', inset: 0, backgroundColor: tokens.colorBrandBackground, transformOrigin: 'left', transform: 'scaleX(0)',
@@ -41,7 +47,11 @@ const useStyles = makeStyles({
     transitionTimingFunction: motionTokens.curveDecelerateMid,
   },
   fillOn: { transform: 'scaleX(1)' },
-  label: { color: tokens.colorNeutralForeground2 },
+  // Phones: icons only. The words stay for screen readers.
+  label: {
+    color: tokens.colorNeutralForeground2,
+    [NARROW]: { position: 'absolute', width: '1px', height: '1px', overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' },
+  },
   labelOn: { color: tokens.colorNeutralForeground1, fontWeight: tokens.fontWeightSemibold },
 })
 

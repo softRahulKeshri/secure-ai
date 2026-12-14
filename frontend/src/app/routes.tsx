@@ -2,7 +2,7 @@ import { createBrowserRouter, Navigate } from 'react-router'
 import { RedirectIfSignedIn, RequireAuth } from '../auth/guards'
 import ChangePasswordPage from '../features/account/ChangePasswordPage'
 import OverviewPage from '../features/admin/OverviewPage'
-import ChatHomePage from '../features/chat/ChatHomePage'
+import ChatPage from '../features/chat/ChatPage'
 import SignInPage from '../features/signin/SignInPage'
 import SignUpPage from '../features/signup/SignUpPage'
 import { AppLayout } from './layouts/AppLayout'
@@ -19,7 +19,7 @@ export const router = createBrowserRouter([
       element: <AppLayout />,
       children: [
         { path: '/', element: <Navigate to="/chat" replace /> },
-        { path: '/chat', element: <ChatHomePage /> },
+        { path: '/chat/:conversationId?', element: <ChatPage /> },
         { path: '/admin', element: <RequireAuth role="admin"><OverviewPage /></RequireAuth> },
       ],
     }],

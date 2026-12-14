@@ -1,10 +1,14 @@
-import { Body1, Title2 } from '@fluentui/react-components'
+import { Body1, makeStyles, Subtitle1, tokens } from '@fluentui/react-components'
+import { PageHeader } from '../../shared/layout/PageHeader'
+
+const useStyles = makeStyles({ body: { padding: tokens.spacingHorizontalXXL } })
 
 export default function OverviewPage() {
+  const s = useStyles()
   return (
     <>
-      <Title2 as="h1">Overview</Title2>
-      <Body1 block>Admin screens are built in F5.</Body1>
+      <PageHeader title={<Subtitle1 as="h1">Overview</Subtitle1>} />
+      <Body1 block className={s.body}>Admin screens are built in F5.</Body1>
     </>
   )
 }
