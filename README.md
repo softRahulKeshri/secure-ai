@@ -21,8 +21,8 @@ cd frontend && npm ci && npm run dev               # web app on :5173
 ## Deploy (Google Cloud Run, Singapore)
 
 ```bash
-bash deploy/create-secrets.sh            # once, or to rotate a secret
-bash deploy/deploy.sh build v3           # build the image in Cloud Build
-bash deploy/deploy.sh deploy staging v3  # test here first
-bash deploy/deploy.sh deploy prod v3
+git tag v3 && git push origin v3         # GitHub Actions builds it and deploys to staging
+bash deploy/deploy.sh promote v3         # after checking staging: same image to production
 ```
+
+First-time setup, or a change of settings: `bash deploy/create-secrets.sh`, then `bash deploy/deploy.sh deploy staging|prod <tag>`.

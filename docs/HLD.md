@@ -580,11 +580,29 @@ All reports are SQL aggregates on `messages` (`COUNT(*) FILTER (WHERE ...)`, `GR
 
 Both run the same image (`ai-dome/app:v2`). Every new image goes to staging first, then production:
 
-```bash
-bash deploy/deploy.sh build v3
-bash deploy/deploy.sh deploy staging v3
-bash deploy/deploy.sh deploy prod v3
+```text
+┌──────────────┐     ┌──────────────────┐     ┌───────────────┐     ┌──────────────┐
+│ git push tag │ ──► │ GitHub Actions   │ ──► │ Cloud Build   │ ──► │ Staging      │
+│ v3           │     │ keyless sign-in  │     │ image app:v3  │     │ smoke test   │
+└──────────────┘     └──────────────────┘     └───────────────┘     └──────┬───────┘
+                                                                           │
+                                                                  Owner checks staging
+                                                                           │
+                                                                           ▼
+                                                              ┌─────────────────────────┐
+                                                              │ deploy.sh promote v3    │
+                                                              │ same image → production │
+                                                              └─────────────────────────┘
 ```
+
+```bash
+git tag v3 && git push origin v3      # GitHub builds it and deploys to staging
+bash deploy/deploy.sh promote v3      # after checking staging: same image to production
+```
+
+- **No stored keys:** GitHub gets a short-lived Google token (Workload Identity Federation). Google accepts it only for `v*` tags from this repository (checked by its numeric ID).
+- **Least access:** the `github-deployer` account can run builds and deploy to the staging service only; it has no rights on production. `promote` refuses a tag that staging is not running.
+- **Settings** (memory, secrets, invite list) are set once by `deploy.sh deploy`; later deploys change only the image.
 
 Secrets are added or rotated with `bash deploy/create-secrets.sh`.
 

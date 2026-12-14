@@ -1,0 +1,76 @@
+# Push a tag like v3 to build the image and deploy it to staging:
+#   git tag v3 && git push origin v3
+# Production is never touched here. After checking staging, promote from a laptop:
+#   bash deploy/deploy.sh promote v3
+# GitHub signs in to Google with a short-lived token (Workload Identity Federation): no key is
+# stored anywhere. Google accepts it only for tags starting with v on this repository, and the
+# account it gets can deploy to the staging service only. None of the values below are secret.
+name: Deploy to staging
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+  id-token: write   # lets the job ask GitHub for the token that Google checks
+
+concurrency:
+  group: staging
+  cancel-in-progress: false
+
+env:
+  PROJECT: ai-dome-rk2026
+  REGION: asia-southeast1
+  IMAGE: asia-southeast1-docker.pkg.dev/ai-dome-rk2026/ai-dome/app
+  SERVICE: ai-dome-staging
+
+jobs:
+  staging:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: projects/858140275028/locations/global/workloadIdentityPools/github/providers/secure-ai
+          service_account: github-deployer@ai-dome-rk2026.iam.gserviceaccount.com
+
+      - uses: google-github-actions/setup-gcloud@v3
+
+      - name: Build the image in Cloud Build
+        run: |
+          # --async, then wait: streaming the logs would need read access to the whole project
+          id=$(gcloud builds submit . --project "$PROJECT" --region "$REGION" \
+                 --tag "$IMAGE:$GITHUB_REF_NAME" --timeout=40m --async --format='value(id)')
+          echo "Build $id: https://console.cloud.google.com/cloud-build/builds;region=$REGION/$id?project=$PROJECT"
+          while true; do
+            status=$(gcloud builds describe "$id" --project "$PROJECT" --region "$REGION" --format='value(status)')
+            case "$status" in
+              SUCCESS) echo "Build finished"; break ;;
+              QUEUED|PENDING|WORKING) sleep 20 ;;
+              *) echo "::error::Build ended as $status"; exit 1 ;;
+            esac
+          done
+
+      - name: Deploy to staging
+        # Only the image changes: memory, secrets and settings stay as deploy/deploy.sh set them
+        run: gcloud run deploy "$SERVICE" --project "$PROJECT" --region "$REGION" --image "$IMAGE:$GITHUB_REF_NAME"
+
+      - name: Smoke test
+        run: |
+          url=$(gcloud run services describe "$SERVICE" --project "$PROJECT" --region "$REGION" --format='value(status.url)')
+          curl -fsS --retry 3 --max-time 30 "$url/api/health/db"; echo
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$url/login")" = 200
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$url/api/docs")" = 404
+          curl -sI "$url/" | grep -qi '^content-security-policy:'
+          {
+            echo "### $GITHUB_REF_NAME is on staging"
+            echo "$url"
+            echo
+            echo "After checking it, send it to production from your laptop:"
+            echo '```'
+            echo "bash deploy/deploy.sh promote $GITHUB_REF_NAME"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
