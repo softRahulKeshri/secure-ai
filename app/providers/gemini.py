@@ -34,7 +34,10 @@ class GeminiProvider:
             "system_instruction": system_prompt,
             "input": [_to_step(m) for m in messages],
             "store": False,  # otherwise Google keeps every conversation by default
-            "generation_config": {"max_output_tokens": settings.gemini_max_output_tokens},
+            "generation_config": {
+                "max_output_tokens": settings.gemini_max_output_tokens,
+                "thinking_level": "low",  # less hidden thinking: cheaper and faster
+            },
             "timeout": settings.gemini_timeout_seconds,
         }
         for attempt in (1, 2):
@@ -58,7 +61,8 @@ class GeminiProvider:
             text,
             settings.gemini_model,
             usage.total_input_tokens if usage else None,
-            usage.total_output_tokens if usage else None,
+            # Google bills hidden thinking as output, so count it too
+            (usage.total_output_tokens or 0) + (usage.total_thought_tokens or 0) if usage else None,
         )
 
 

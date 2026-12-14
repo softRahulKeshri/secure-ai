@@ -20,6 +20,7 @@ from app.providers.registry import get_provider
 from app.schemas.chat import ChatResponse
 from app.services import rate_limit_service as limits
 from app.services.conversation_service import get_own_conversation
+from app.services.pricing import cost_usd
 from app.services.prompts import build_system_prompt
 
 logger = logging.getLogger(__name__)
@@ -81,6 +82,7 @@ def handle_message(db: Session, user: User, text: str, conversation_id: int | No
     message.model = result.model  # the exact model that answered (prices differ)
     message.prompt_tokens = result.prompt_tokens
     message.completion_tokens = result.completion_tokens
+    message.cost_usd = cost_usd(result.model, result.prompt_tokens, result.completion_tokens)
 
     # 5. Check the answer before anyone sees it
     checked = guard(result.text, system_prompt=system_prompt, canary=canary)

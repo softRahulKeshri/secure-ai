@@ -1,6 +1,7 @@
 from datetime import datetime
+from decimal import Decimal
 
-from sqlalchemy import ARRAY, DateTime, Enum, Float, ForeignKey, Index, Integer, String, Text, func
+from sqlalchemy import ARRAY, DateTime, Enum, Float, ForeignKey, Index, Integer, Numeric, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -48,6 +49,8 @@ class Message(Base):
     prompt_tokens: Mapped[int | None] = mapped_column(Integer)
     completion_tokens: Mapped[int | None] = mapped_column(Integer)
     latency_ms: Mapped[int | None] = mapped_column(Integer)
+    # Worked out when the answer arrives, at that day's price. Null: no model was called, or unknown price.
+    cost_usd: Mapped[Decimal | None] = mapped_column(Numeric(12, 6))
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
