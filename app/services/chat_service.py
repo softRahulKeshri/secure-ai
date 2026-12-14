@@ -18,6 +18,7 @@ from app.models import Conversation, Message, MessageStatus, Severity, User
 from app.providers.base import ProviderResult
 from app.providers.registry import get_provider
 from app.schemas.chat import ChatResponse
+from app.services.conversation_service import get_own_conversation
 from app.services.prompts import build_system_prompt
 
 logger = logging.getLogger(__name__)
@@ -29,7 +30,7 @@ def handle_message(db: Session, user: User, text: str, conversation_id: int | No
     started = time.perf_counter()
 
     # 1. Find the chat. Someone else's chat looks exactly like a missing one (404).
-    conversation = _get_own_conversation(db, user, conversation_id) if conversation_id else None
+    conversation = get_own_conversation(db, user, conversation_id) if conversation_id else None
     history = _recent_turns(db, conversation) if conversation else []
 
     # 2. Check the question: mask personal data, score injection, decide
@@ -112,12 +113,6 @@ def _ask_model(message: Message, system_prompt: str, turns: list[dict[str, str]]
         message.route_reason = f"{message.route_reason}; small model failed"[:120]
         return get_provider(LARGE_MODEL).generate(system_prompt, turns)
 
-def _get_own_conversation(db: Session, user: User, conversation_id: int) -> Conversation:
-    conversation = db.scalar(select(Conversation).where(
-        Conversation.id == conversation_id, Conversation.user_id == user.id))
-    if conversation is None:
-        raise AppError(404, "not_found", "Conversation not found.")
-    return conversation
 
 
 def _recent_turns(db: Session, conversation: Conversation) -> list[dict[str, str]]:
