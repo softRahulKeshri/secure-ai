@@ -3,6 +3,7 @@
 from functools import lru_cache
 from typing import Literal
 
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -16,6 +17,41 @@ class Settings(BaseSettings):
 
     # No default on purpose: the app must not start without a database address
     database_url: str
+
+    # Login tokens. Make a secret with: openssl rand -hex 32
+    jwt_secret: SecretStr = Field(min_length=32)
+    jwt_algorithm: str = "HS256"
+    access_token_minutes: int = Field(default=15, ge=5, le=1440)
+    refresh_token_days: int = Field(default=7, ge=1, le=90)
+
+    # OTP sign-up: only these emails / @domains may sign up (comma-separated)
+    signup_allowed: str = ""
+    otp_ttl_minutes: int = 10
+    otp_max_attempts: int = 5
+    otp_resend_seconds: int = 60
+    otp_daily_limit: int = 10
+
+    # Email: "console" prints emails to the log (development), "smtp" really sends them
+    email_backend: Literal["console", "smtp"] = "console"
+    smtp_host: str = "smtp.gmail.com"
+    smtp_port: int = 587
+    smtp_username: str = ""
+    smtp_password: SecretStr = SecretStr("")
+    email_from: str = ""
+
+    @model_validator(mode="after")
+    def check_production_email(self) -> "Settings":
+        if self.environment == "production" and self.email_backend != "smtp":
+            raise ValueError("In production, EMAIL_BACKEND must be smtp (codes must not go to logs).")
+        if self.email_backend == "smtp" and not (self.smtp_username and self.smtp_password.get_secret_value()):
+            raise ValueError("EMAIL_BACKEND=smtp needs SMTP_USERNAME and SMTP_PASSWORD.")
+        return self
+
+    def is_signup_allowed(self, email: str) -> bool:
+        """True if the email, or its @domain, is on the invite list."""
+        allowed = {item.strip().lower() for item in self.signup_allowed.split(",") if item.strip()}
+        email = email.lower()
+        return email in allowed or ("@" + email.split("@")[-1]) in allowed
 
 
 @lru_cache
