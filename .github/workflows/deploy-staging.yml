@@ -41,8 +41,10 @@ jobs:
 
       - name: Build the image in Cloud Build
         run: |
-          # --async, then wait: streaming the logs would need read access to the whole project
+          # --async, then wait: streaming the logs would need read access to the whole project.
+          # The upload folder is named so gcloud doesn't list every bucket in the project first.
           id=$(gcloud builds submit . --project "$PROJECT" --region "$REGION" \
+                 --gcs-source-staging-dir="gs://${PROJECT}_cloudbuild/source" \
                  --tag "$IMAGE:$GITHUB_REF_NAME" --timeout=40m --async --format='value(id)')
           echo "Build $id: https://console.cloud.google.com/cloud-build/builds;region=$REGION/$id?project=$PROJECT"
           while true; do
