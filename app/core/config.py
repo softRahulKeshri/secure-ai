@@ -34,6 +34,15 @@ class Settings(BaseSettings):
     # Chat
     chat_history_turns: int = Field(default=3, ge=0, le=10)  # earlier Q&A pairs sent as context
 
+    # AI models. Without a Gemini key (development), a stand-in answers for Gemini.
+    gemini_api_key: SecretStr = SecretStr("")
+    gemini_model: str = "gemini-3.8-flash"
+    gemini_max_output_tokens: int = Field(default=2000, ge=100, le=8000)
+    gemini_timeout_seconds: float = Field(default=30, ge=5, le=120)
+    small_model_enabled: bool = True  # false: everything goes to Gemini
+    small_model_id: str = "HuggingFaceTB/SmolLM2-360M-Instruct"
+    small_model_max_new_tokens: int = Field(default=200, ge=20, le=1000)
+
     # Email: "console" prints emails to the log (development), "smtp" really sends them
     email_backend: Literal["console", "smtp"] = "console"
     smtp_host: str = "smtp.gmail.com"
@@ -43,12 +52,14 @@ class Settings(BaseSettings):
     email_from: str = ""
 
     @model_validator(mode="after")
-    def check_production_email(self) -> "Settings":
+    def check_production_settings(self) -> "Settings":
         if self.environment == "production" and self.email_backend != "smtp":
             raise ValueError("In production, EMAIL_BACKEND must be smtp (codes must not go to logs).")
+        if self.environment == "production" and not self.gemini_api_key.get_secret_value():
+            raise ValueError("In production, GEMINI_API_KEY is required.")
         if self.email_backend == "smtp" and not (self.smtp_username and self.smtp_password.get_secret_value()):
             raise ValueError("EMAIL_BACKEND=smtp needs SMTP_USERNAME and SMTP_PASSWORD.")
-        return self
+        return self    
 
     def is_signup_allowed(self, email: str) -> bool:
         """True if the email, or its @domain, is on the invite list."""

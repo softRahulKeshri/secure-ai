@@ -11,6 +11,7 @@ class ProviderError(Exception):
 @dataclass
 class ProviderResult:
     text: str
+    model: str  # the exact model that answered, e.g. "gemini-3.8-flash" (prices differ per model)
     prompt_tokens: int | None = None
     completion_tokens: int | None = None
 

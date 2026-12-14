@@ -4,7 +4,8 @@ import logging
 import time
 from datetime import UTC, datetime
 
-from ml.model_router import route
+from ml.model_router import LARGE_MODEL, SMALL_MODEL, route
+
 from ml.output_guard import guard, make_canary
 from ml.pii_detector import redact_pii
 from ml.policy import screen
@@ -14,6 +15,7 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.errors import AppError
 from app.models import Conversation, Message, MessageStatus, Severity, User
+from app.providers.base import ProviderResult
 from app.providers.registry import get_provider
 from app.schemas.chat import ChatResponse
 from app.services.prompts import build_system_prompt
@@ -54,6 +56,8 @@ def handle_message(db: Session, user: User, text: str, conversation_id: int | No
 
     # 3. Pick the model, from the masked text only
     message.model, message.route_reason = route(masked_prompt)
+    if message.model == SMALL_MODEL and not get_settings().small_model_enabled:
+        message.model, message.route_reason = LARGE_MODEL, "small model switched off"     
 
     # Give the database connection back while the model thinks (it can take seconds)
     db.commit()
@@ -63,7 +67,7 @@ def handle_message(db: Session, user: User, text: str, conversation_id: int | No
     system_prompt = build_system_prompt(canary)
     turns = history + [{"role": "user", "content": masked_prompt}]
     try:
-        result = get_provider(message.model).generate(system_prompt, turns)
+        result = _ask_model(message, system_prompt, turns)
     except Exception as exc:  # fail closed: record it, show a friendly error
         message.status = MessageStatus.ERROR
         message.block_reason = _reason([f"model error: {type(exc).__name__}"])
@@ -71,6 +75,7 @@ def handle_message(db: Session, user: User, text: str, conversation_id: int | No
         logger.exception("Model %s failed", message.model)
         raise AppError(503, "model_unavailable",
                        "The AI model is not answering right now. Please try again.") from None
+    message.model = result.model  # the exact model that answered (prices differ)
     message.prompt_tokens = result.prompt_tokens
     message.completion_tokens = result.completion_tokens
 
@@ -95,7 +100,17 @@ def handle_message(db: Session, user: User, text: str, conversation_id: int | No
     return ChatResponse(status="answered", conversation_id=conversation.id, message_id=message.id,
                         answer=message.answer, notices=decision["notices"] + checked["notices"],
                         model=message.model)
-
+def _ask_model(message: Message, system_prompt: str, turns: list[dict[str, str]]) -> ProviderResult:
+    """Ask the chosen model. If the small one fails, Gemini answers instead (the text is already checked)."""
+    try:
+        return get_provider(message.model).generate(system_prompt, turns)
+    except Exception:
+        if message.model != SMALL_MODEL:
+            raise
+        logger.exception("Small model failed; falling back to %s", LARGE_MODEL)
+        message.model = LARGE_MODEL
+        message.route_reason = f"{message.route_reason}; small model failed"[:120]
+        return get_provider(LARGE_MODEL).generate(system_prompt, turns)
 
 def _get_own_conversation(db: Session, user: User, conversation_id: int) -> Conversation:
     conversation = db.scalar(select(Conversation).where(
