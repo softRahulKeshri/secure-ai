@@ -1,0 +1,28 @@
+# Keep secrets, local environments and build output out of the image
+.env
+.env.*
+!.env.example
+.git
+.gitignore
+.gitattributes
+.venv
+**/__pycache__
+**/*.pyc
+.pytest_cache
+.ipynb_checkpoints
+.DS_Store
+.vscode
+.idea
+.claude
+
+# Not needed to run the app
+docs
+notebooks
+README.md
+Dockerfile
+.dockerignore
+docker-compose.yml
+
+# Frontend: rebuilt inside the image from the lock file
+frontend/node_modules
+frontend/dist
