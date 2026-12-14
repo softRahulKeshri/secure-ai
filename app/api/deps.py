@@ -14,7 +14,7 @@ from app.models import User, UserRole
 from app.services import rate_limit_service as limits
 
 # Reads "Authorization: Bearer <token>" and powers Swagger's Authorize button
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login", auto_error=False)
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login", auto_error=False)
 
 DbSession = Annotated[Session, Depends(get_db)]
 

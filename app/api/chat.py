@@ -12,4 +12,5 @@ router = APIRouter(prefix="/chat", tags=["chat"])
 @router.post("", response_model=ChatResponse)
 def send_message(body: ChatRequest, user: ChatUser, db: DbSession) -> ChatResponse:
     """Send a question. Leave conversation_id empty to start a new chat."""
-    return chat_service.handle_message(db, user, body.message, body.conversation_id)
+    return chat_service.handle_message(db, user, body.message, body.conversation_id,
+                                       body.model_preference)

@@ -4,16 +4,12 @@ from pydantic import BaseModel, EmailStr, Field
 
 
 class TokenResponse(BaseModel):
+    """The refresh token is not in here: it travels only in an HttpOnly cookie that page code can't read."""
+
     access_token: str
     token_type: str = "bearer"
     expires_in: int          # seconds the access token lasts
-    refresh_token: str
-    refresh_expires_in: int  # seconds the refresh token lasts
     must_change_password: bool
-
-
-class RefreshRequest(BaseModel):
-    refresh_token: str = Field(min_length=20, max_length=200)
 
 
 class SignupCodeRequest(BaseModel):

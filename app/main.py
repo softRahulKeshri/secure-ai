@@ -5,11 +5,12 @@ import time
 import uuid
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
+from fastapi import APIRouter, FastAPI, Request
 
 from app.api import admin_analytics, admin_users, auth, chat, conversation, health
 from app.core.config import get_settings
 from app.core.errors import register_error_handlers
+from app.core.frontend import serve_frontend
 from app.core.logging import request_id_var, setup_logging
 
 settings = get_settings()
@@ -26,7 +27,8 @@ async def lifespan(app: FastAPI):
 
 
 def create_app() -> FastAPI:
-    app = FastAPI(title=settings.app_name, version=settings.app_version, lifespan=lifespan)
+    app = FastAPI(title=settings.app_name, version=settings.app_version, lifespan=lifespan,
+                  docs_url="/api/docs", redoc_url=None, openapi_url="/api/openapi.json")
 
     register_error_handlers(app)
 
@@ -45,14 +47,13 @@ def create_app() -> FastAPI:
         finally:
             request_id_var.reset(token)
 
-    app.include_router(health.router)
-    app.include_router(auth.router)
-    app.include_router(admin_users.router)
-    app.include_router(admin_analytics.router)
-    app.include_router(chat.router)
-    app.include_router(conversation.router)
+    # Every API route starts with /api, so the web pages can own every other path
+    api = APIRouter(prefix="/api")
+    for module in (health, auth, admin_users, admin_analytics, chat, conversation):
+        api.include_router(module.router)
+    app.include_router(api)
 
-    
+    serve_frontend(app, settings.frontend_dir)  # last: it answers every path the API didn't
     return app
 
 

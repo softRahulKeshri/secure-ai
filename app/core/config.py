@@ -1,6 +1,7 @@
 """App settings, read once from environment variables and the .env file."""
 
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
 from pydantic import Field, SecretStr, model_validator
@@ -13,6 +14,7 @@ class Settings(BaseSettings):
     app_name: str = "AI Dome"
     app_version: str = "0.1.0"
     environment: Literal["development", "production"] = "development"
+    frontend_dir: Path = Path("frontend/dist")  # the built React app; skipped if it is not there
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
 
     # No default on purpose: the app must not start without a database address

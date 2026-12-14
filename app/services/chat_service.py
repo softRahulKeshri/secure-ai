@@ -28,7 +28,8 @@ logger = logging.getLogger(__name__)
 TITLE_CHARS = 60
 
 
-def handle_message(db: Session, user: User, text: str, conversation_id: int | None) -> ChatResponse:
+def handle_message(db: Session, user: User, text: str, conversation_id: int | None,
+                   preference: str = "auto") -> ChatResponse:
     started = time.perf_counter()
 
     # 1. Find the chat. Someone else's chat looks exactly like a missing one (404).
@@ -56,12 +57,10 @@ def handle_message(db: Session, user: User, text: str, conversation_id: int | No
         logger.info("Question blocked: %s", message.block_reason)
         limits.record(db, limits.chat_blocked(), str(user.id))  # too many: the user is paused
         return ChatResponse(status="blocked", conversation_id=conversation.id, message_id=message.id,
-                            user_message=decision["user_message"])
+                            question=masked_prompt, user_message=decision["user_message"])
 
     # 3. Pick the model, from the masked text only
-    message.model, message.route_reason = route(masked_prompt)
-    if message.model == SMALL_MODEL and not get_settings().small_model_enabled:
-        message.model, message.route_reason = LARGE_MODEL, "small model switched off"     
+    message.model, message.route_reason = _pick_model(masked_prompt, preference)
 
     # Give the database connection back while the model thinks (it can take seconds)
     db.commit()
@@ -93,7 +92,8 @@ def handle_message(db: Session, user: User, text: str, conversation_id: int | No
         _save(db, message, started)
         logger.warning("Answer blocked: %s", message.block_reason)
         return ChatResponse(status="blocked", conversation_id=conversation.id, message_id=message.id,
-                            user_message=checked["user_message"], model=message.model)
+                            question=masked_prompt, user_message=checked["user_message"],
+                            model=message.model)
 
     # 6. Save and answer
     message.status = MessageStatus.ANSWERED
@@ -103,8 +103,23 @@ def handle_message(db: Session, user: User, text: str, conversation_id: int | No
         message.block_reason = _reason(checked["log_reasons"])
     _save(db, message, started)
     return ChatResponse(status="answered", conversation_id=conversation.id, message_id=message.id,
-                        answer=message.answer, notices=decision["notices"] + checked["notices"],
-                        model=message.model)
+                        question=masked_prompt, answer=message.answer,
+                        notices=decision["notices"] + checked["notices"], model=message.model)
+
+
+def _pick_model(masked_prompt: str, preference: str) -> tuple[str, str]:
+    """The user's choice beats the router; the small-model switch beats both. Returns (model, reason)."""
+    if preference == "large":
+        model, reason = LARGE_MODEL, "user chose large"
+    elif preference == "small":
+        model, reason = SMALL_MODEL, "user chose small"
+    else:
+        model, reason = route(masked_prompt)
+    if model == SMALL_MODEL and not get_settings().small_model_enabled:
+        return LARGE_MODEL, "small model switched off"
+    return model, reason
+
+
 def _ask_model(message: Message, system_prompt: str, turns: list[dict[str, str]]) -> ProviderResult:
     """Ask the chosen model. If the small one fails, Gemini answers instead (the text is already checked)."""
     try:
