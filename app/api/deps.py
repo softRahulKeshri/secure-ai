@@ -7,6 +7,7 @@ from fastapi import Depends, Request
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.errors import AppError
 from app.core.security import decode_access_token
 from app.db.session import get_db
@@ -57,7 +58,17 @@ AdminUser = Annotated[User, Depends(get_admin_user)]
 
 
 def client_ip(request: Request) -> str:
-    """The caller's address. Behind a proxy, uvicorn's --proxy-headers fills this in correctly."""
+    """The caller's address, used for the sign-in and sign-up limits.
+
+    On Cloud Run every request arrives from Google's front end, so the connection address is
+    Google's. Google appends the real caller to X-Forwarded-For, so we take the LAST entry: the
+    entries before it come from the caller and can be faked to dodge the limits.
+    """
+    if get_settings().trust_proxy:
+        forwarded = request.headers.get("x-forwarded-for", "")
+        last = forwarded.rsplit(",", 1)[-1].strip()
+        if last:
+            return last
     return request.client.host if request.client else "unknown"
 
 

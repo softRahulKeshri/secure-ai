@@ -19,7 +19,8 @@ def serve_frontend(app: FastAPI, folder: Path) -> None:
         return  # API only: development with the Vite dev server, or the frontend isn't built yet
     root = folder.resolve()
 
-    @app.get("/{path:path}", include_in_schema=False)
+    # HEAD too: Cloud Run, uptime checks and link previews ask for headers only, and would get 405
+    @app.api_route("/{path:path}", methods=["GET", "HEAD"], include_in_schema=False)
     def frontend(path: str) -> FileResponse:
         if path == "api" or path.startswith("api/"):
             raise AppError(404, "not_found", "Not Found")  # a wrong API path is never a page

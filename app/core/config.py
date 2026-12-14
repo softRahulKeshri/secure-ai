@@ -62,12 +62,20 @@ class Settings(BaseSettings):
     smtp_password: SecretStr = SecretStr("")
     email_from: str = ""
 
+    # True only behind Google's front end (Cloud Run): then the caller's address is the last entry of
+    # X-Forwarded-For, the one Google added. Never true without a proxy: the caller could fake the header.
+    trust_proxy: bool = False
+
     @model_validator(mode="after")
     def check_production_settings(self) -> "Settings":
         if self.environment == "production" and self.email_backend != "smtp":
             raise ValueError("In production, EMAIL_BACKEND must be smtp (codes must not go to logs).")
         if self.environment == "production" and not self.gemini_api_key.get_secret_value():
             raise ValueError("In production, GEMINI_API_KEY is required.")
+        if self.environment == "production" and not self.signup_allowed.strip():
+            raise ValueError("In production, SIGNUP_ALLOWED is required (empty means nobody can sign up).")
+        if self.environment == "production" and not self.email_from.strip():
+            raise ValueError("In production, EMAIL_FROM is required, e.g. AI Dome <name@gmail.com>.")
         if self.email_backend == "smtp" and not (self.smtp_username and self.smtp_password.get_secret_value()):
             raise ValueError("EMAIL_BACKEND=smtp needs SMTP_USERNAME and SMTP_PASSWORD.")
         return self    

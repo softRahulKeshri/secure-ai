@@ -48,6 +48,9 @@ USER aidome
 # Keep this equal to the --cpu given to Cloud Run.
 ENV OMP_NUM_THREADS=2
 
+# This image runs behind Google's front end: read the caller's address from X-Forwarded-For.
+ENV TRUST_PROXY=true
+
 # Cloud Run sends traffic to $PORT (8080). One worker keeps one copy of the model in memory.
 ENV PORT=8080
 EXPOSE 8080
