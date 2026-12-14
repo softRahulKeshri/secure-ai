@@ -2,7 +2,7 @@
 // (wide screens only), and the form card on the right.
 import { Body1, Card, makeStyles, Title2, tokens } from '@fluentui/react-components'
 import type { ReactNode } from 'react'
-import { LoopingGatewaySteps } from '../motion/GatewaySteps'
+import { GatewayDemo } from '../motion/GatewayDemo'
 import { Rise } from '../motion/Rise'
 import { Brand } from './Brand'
 
@@ -40,7 +40,7 @@ export function AuthShell({ children }: { children: ReactNode }) {
             AI Dome hides personal details, stops attacks on the assistant, and picks the right model for each question.
           </Body1>
         </div>
-        <div aria-hidden="true"><LoopingGatewaySteps /></div>
+        <div aria-hidden="true"><GatewayDemo /></div>
       </section>
       <main className={s.side}>
         <Rise>

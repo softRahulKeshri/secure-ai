@@ -1,13 +1,14 @@
 // /admin/messages: every message with its checks, newest first. The only screen with scores and reasons.
 import {
-  Body1, Button, Caption1, Card, Dropdown, makeStyles, Option, ProgressBar, Switch, Table, TableBody, TableCell, TableHeader,
+  Body1, Button, Caption1, Card, makeStyles, ProgressBar, Switch, Table, TableBody, TableCell, TableHeader,
   TableHeaderCell, TableRow, Text, tokens,
 } from '@fluentui/react-components'
-import { ChevronDown16Regular, ChevronRight16Regular } from '@fluentui/react-icons'
+import { ChevronDown16Regular, ChevronRight16Regular, Filter20Regular, Person20Regular, Warning20Regular } from '@fluentui/react-icons'
 import { Fragment, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import type { AdminMessage, MessageStatus, Severity } from '../../api/types'
 import { MaskedText } from '../../shared/components/MaskedText'
+import { PickerMenu } from '../../shared/components/PickerMenu'
 import { hiddenName } from '../../shared/hiddenData'
 import { AdminPage } from './components/AdminPage'
 import { SeverityBadge, StatusBadge } from './components/Badges'
@@ -18,7 +19,7 @@ import { useMessageLog, useUsers } from './queries'
 import { usePeriod } from './usePeriod'
 
 const useStyles = makeStyles({
-  filters: { display: 'flex', gap: tokens.spacingHorizontalM, alignItems: 'center', flexWrap: 'wrap' },
+  filters: { display: 'flex', gap: tokens.spacingHorizontalS, alignItems: 'center', flexWrap: 'wrap' },
   row: { cursor: 'pointer' },
   toggle: { width: '40px' },
   open: { backgroundColor: tokens.colorNeutralBackground2 },
@@ -86,28 +87,22 @@ export default function MessageLogPage() {
 
   const log = useMessageLog({ days, userId, status, minSeverity, maskedOnly })
   const rows = log.data?.pages.flatMap((page) => page.messages) ?? []
-  const person = users.data?.users.find((u) => u.id === userId)
 
   return (
     <AdminPage title="Message log" actions={<PeriodPicker />} loading={log.isPending}
       error={log.isError ? log.error : undefined} onRetry={() => log.refetch()}>
       <Card className={s.card}>
         <div className={s.filters}>
-          <Dropdown aria-label="Result" value={status ? STATUS_TEXT[status] : 'Any result'} selectedOptions={[status ?? '']}
-            onOptionSelect={(_, d) => setFilter('status', d.optionValue || undefined)}>
-            <Option value="">Any result</Option>
-            {STATUSES.map((st) => <Option key={st} value={st}>{STATUS_TEXT[st] ?? st}</Option>)}
-          </Dropdown>
-          <Dropdown aria-label="Severity" value={SEVERITIES.find((x) => x.value === minSeverity)?.text ?? 'Any severity'}
-            selectedOptions={[minSeverity ?? '']} onOptionSelect={(_, d) => setFilter('severity', d.optionValue || undefined)}>
-            <Option value="">Any severity</Option>
-            {SEVERITIES.map((x) => <Option key={x.value} value={x.value}>{x.text}</Option>)}
-          </Dropdown>
-          <Dropdown aria-label="Person" value={person ? person.full_name : 'Everyone'} selectedOptions={[userId ? String(userId) : '']}
-            onOptionSelect={(_, d) => setFilter('user', d.optionValue || undefined)}>
-            <Option value="">Everyone</Option>
-            {(users.data?.users ?? []).map((u) => <Option key={u.id} value={String(u.id)} text={u.full_name}>{u.full_name} ({u.email})</Option>)}
-          </Dropdown>
+          <PickerMenu name="Result" icon={Filter20Regular} value={status ?? ''} active={!!status}
+            choices={[{ value: '', label: 'Any result' }, ...STATUSES.map((st) => ({ value: st, label: STATUS_TEXT[st] ?? st }))]}
+            onChange={(v) => setFilter('status', v || undefined)} />
+          <PickerMenu name="Severity" icon={Warning20Regular} value={minSeverity ?? ''} active={!!minSeverity}
+            choices={[{ value: '', label: 'Any severity' }, ...SEVERITIES.map((x) => ({ value: x.value, label: x.text }))]}
+            onChange={(v) => setFilter('severity', v || undefined)} />
+          <PickerMenu name="Person" icon={Person20Regular} value={userId ? String(userId) : ''} active={!!userId}
+            choices={[{ value: '', label: 'Everyone' },
+              ...(users.data?.users ?? []).map((u) => ({ value: String(u.id), label: u.full_name, description: u.email }))]}
+            onChange={(v) => setFilter('user', v || undefined)} />
           <Switch label="Only with hidden data" checked={maskedOnly} onChange={(_, d) => setFilter('masked', d.checked ? '1' : undefined)} />
         </div>
 
@@ -136,8 +131,8 @@ export default function MessageLogPage() {
                             aria-label={open ? 'Hide details' : 'Show details'}
                             icon={open ? <ChevronDown16Regular /> : <ChevronRight16Regular />} />
                         </TableCell>
-                        <TableCell>{when(m.created_at)}</TableCell>
-                        <TableCell>{m.user_email}</TableCell>
+                        <TableCell className={s.nowrap}>{when(m.created_at)}</TableCell>
+                        <TableCell className={s.nowrap}>{m.user_email}</TableCell>
                         <TableCell><div className={s.question}><MaskedText text={m.masked_prompt} /></div></TableCell>
                         <TableCell><StatusBadge status={m.status} /></TableCell>
                         <TableCell><SeverityBadge severity={m.severity} /></TableCell>

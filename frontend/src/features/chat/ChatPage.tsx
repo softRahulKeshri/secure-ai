@@ -54,7 +54,8 @@ export default function ChatPage() {
     text: keptDraft && keptDraft.userId === user?.id ? keptDraft.text : '', version: 0,
   }))
   const [pending, setPending] = useState<{ question: string; chatId: number | null } | null>(null)
-  const [fresh, setFresh] = useState<{ messageId: number; notices: string[] } | null>(null)
+  // The reply just received; `typed` is the question as typed, so the page can show its own details being hidden
+  const [fresh, setFresh] = useState<{ messageId: number; notices: string[]; typed: string } | null>(null)
   const [problem, setProblem] = useState<Problem | null>(null)
   const wait = useCountdown()
   const abort = useRef<AbortController | null>(null)
@@ -93,7 +94,7 @@ export default function ChatPage() {
     try {
       const reply = await chatApi.send(question, chatId, model, controller.signal)
       addReplyToCache(queryClient, reply, question)
-      setFresh({ messageId: reply.message_id, notices: reply.notices ?? [] })
+      setFresh({ messageId: reply.message_id, notices: reply.notices ?? [], typed: question })
       // A new chat now has an address. Go there, unless the person already moved on.
       if (chatId === null && currentId.current === null) {
         currentId.current = reply.conversation_id
@@ -157,7 +158,8 @@ export default function ChatPage() {
       <CopilotChat className={s.chat}>
         {chat.data.messages.map((m) => (
           <Turn key={m.id} message={m} fresh={fresh?.messageId === m.id}
-            notices={fresh?.messageId === m.id ? fresh.notices : undefined} />
+            notices={fresh?.messageId === m.id ? fresh.notices : undefined}
+            typed={fresh?.messageId === m.id ? fresh.typed : undefined} />
         ))}
         {showPending && <PendingTurn question={pending.question} />}
       </CopilotChat>

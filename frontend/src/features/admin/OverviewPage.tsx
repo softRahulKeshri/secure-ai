@@ -1,6 +1,6 @@
 // /admin: the headline numbers for the period, answered vs blocked per day, and which models answered
 import { Caption1, Card, MessageBar, MessageBarBody, Subtitle1, tokens } from '@fluentui/react-components'
-import { DonutChart, VerticalStackedBarChart } from '@fluentui/react-charts'
+import { DonutChart, ResponsiveContainer, VerticalStackedBarChart } from '@fluentui/react-charts'
 import { Slide } from '@fluentui/react-motion-components-preview'
 import { StaggerIn } from '../../shared/motion/StaggerIn'
 import { AdminPage } from './components/AdminPage'
@@ -52,7 +52,7 @@ export default function OverviewPage() {
             <MessageBarBody>{count(t.unpriced)} answers came from a model with no known price, so the cost below is too low.</MessageBarBody>
           </MessageBar>
         )}
-        <div className={s.figures}>
+        <div className={s.figures4}>
           <StaggerIn itemDelay={80}>
             <Slide outY="12px"><div><Figure label="Messages" value={t.messages} format={(n) => count(Math.round(n))}
               note={`from ${count(t.active_users)} ${t.active_users === 1 ? 'person' : 'people'}`} /></div></Slide>
@@ -70,13 +70,17 @@ export default function OverviewPage() {
           <Card className={s.card}>
             <Subtitle1 as="h2">Messages per day</Subtitle1>
             {perDay.length
-              ? <VerticalStackedBarChart data={perDay} height={280} barWidth="auto" chartTitle="Answered and blocked messages per day" />
+              ? <ResponsiveContainer height={280}>
+                  <VerticalStackedBarChart data={perDay} barWidth="auto" chartTitle="Answered and blocked messages per day" />
+                </ResponsiveContainer>
               : <div className={s.empty}>No messages in this period.</div>}
           </Card>
           <Card className={s.card}>
             <Subtitle1 as="h2">Model mix</Subtitle1>
             {mix.chartData.length
-              ? <DonutChart data={mix} innerRadius={58} height={240} valueInsideDonut={count(answeredByModel)} />
+              ? <ResponsiveContainer height={240}>
+                  <DonutChart data={mix} innerRadius={58} valueInsideDonut={count(answeredByModel)} />
+                </ResponsiveContainer>
               : <div className={s.empty}>No answers in this period.</div>}
             <Caption1 className={s.muted}>
               {t.avg_latency_ms != null && `Average answer time ${(t.avg_latency_ms / 1000).toFixed(1)} s. `}

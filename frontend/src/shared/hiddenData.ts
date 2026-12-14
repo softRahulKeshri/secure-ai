@@ -32,6 +32,29 @@ export function splitMarkers(text: string): (string | { type: string })[] {
   return parts
 }
 
+// The real values behind the markers, found by lining the masked text up with what was typed:
+// ("My PAN is [PAN_NUMBER].", "My PAN is ABCDE1234F.") → ['ABCDE1234F']. null when they don't line up.
+// Only used in the sender's own browser, for the question they just typed; nothing is stored or sent.
+export function typedValues(masked: string, typed: string): string[] | null {
+  const parts = splitMarkers(masked)
+  const values: string[] = []
+  let pos = 0
+  for (let i = 0; i < parts.length; i++) {
+    const part = parts[i]
+    if (typeof part === 'string') {
+      if (!typed.startsWith(part, pos)) return null
+      pos += part.length
+      continue
+    }
+    const next = parts[i + 1]
+    const end = typeof next === 'string' ? typed.indexOf(next, pos + 1) : next ? -1 : typed.length
+    if (end <= pos) return null // two markers in a row, or no match: can't tell where one value ends
+    values.push(typed.slice(pos, end))
+    pos = end
+  }
+  return pos === typed.length ? values : null
+}
+
 // Each kind of hidden detail once, in the order it appears
 export function hiddenTypes(text: string): string[] {
   return [...new Set([...text.matchAll(MARKER)].map((m) => m[1] ?? ''))]

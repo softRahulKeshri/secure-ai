@@ -1,9 +1,9 @@
 // A new chat: a greeting, what AI Dome does, and a few questions to start from
 import { Body1, makeStyles, Title2, tokens } from '@fluentui/react-components'
 import { PromptStarter } from '@fluentui-copilot/react-copilot'
-import { Lightbulb20Regular, ShieldCheckmark24Filled } from '@fluentui/react-icons'
-import { GatewaySteps } from '../../../shared/motion/GatewaySteps'
-import { GATEWAY_STEPS } from '../../../shared/motion/steps'
+import { Lightbulb20Regular } from '@fluentui/react-icons'
+import { LogoMark } from '../../../shared/components/Brand'
+import { GatewayDemo } from '../../../shared/motion/GatewayDemo'
 
 const STARTERS = [
   { category: 'Explain a concept', prompt: 'Explain JWT tokens in simple words' },
@@ -14,9 +14,8 @@ const STARTERS = [
 
 const useStyles = makeStyles({
   hero: { textAlign: 'center', paddingTop: '10vh', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: tokens.spacingVerticalS },
-  icon: { fontSize: '40px', color: tokens.colorBrandForeground1 },
   lead: { color: tokens.colorNeutralForeground3 },
-  steps: { marginTop: tokens.spacingVerticalXL, maxWidth: '100%' },
+  demo: { marginTop: tokens.spacingVerticalL, width: '100%', display: 'flex', justifyContent: 'center' },
   starters: {
     display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: tokens.spacingHorizontalM,
     marginTop: tokens.spacingVerticalXXL,
@@ -28,10 +27,10 @@ export function ChatEmpty({ firstName, onPick }: { firstName: string; onPick: (p
   return (
     <>
       <div className={s.hero}>
-        <ShieldCheckmark24Filled className={s.icon} />
+        <LogoMark size="large" />
         <Title2 as="h1">What do you need help with, {firstName}?</Title2>
         <Body1 className={s.lead}>Emails, phone numbers and IDs are hidden before your question leaves this page.</Body1>
-        <div className={s.steps} aria-hidden="true"><GatewaySteps at={GATEWAY_STEPS.length} /></div>
+        <div className={s.demo} aria-hidden="true"><GatewayDemo /></div>
       </div>
       <div className={s.starters}>
         {STARTERS.map((st) => (

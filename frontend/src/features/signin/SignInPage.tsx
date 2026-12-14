@@ -58,7 +58,7 @@ export default function SignInPage() {
         </MessageBar>
       )}
       <form className={s.form} onSubmit={submit} noValidate>
-        <Field label="Work email" required validationMessage={errors.email}>
+        <Field label="Email" required validationMessage={errors.email}>
           <Input type="email" autoComplete="username" value={email} onChange={(_, d) => { setEmail(d.value); setErrors((e) => ({ ...e, email: undefined })) }} />
         </Field>
         <Field label="Password" required validationMessage={errors.password}>

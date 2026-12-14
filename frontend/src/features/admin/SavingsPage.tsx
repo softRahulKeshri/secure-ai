@@ -51,7 +51,7 @@ export default function SavingsPage() {
           ))}
         </Card>
 
-        <div className={s.twoCols}>
+        <div className={s.twoEqual}>
           <Card className={s.card}>
             <Subtitle1 as="h2">Why questions went to the large model</Subtitle1>
             {d.by_route_reason.length === 0 ? <div className={s.empty}>No large-model answers in this period.</div> : (
@@ -91,7 +91,7 @@ export default function SavingsPage() {
                   <TableBody>
                     {d.heavy_users.map((u) => (
                       <TableRow key={u.user_id}>
-                        <TableCell>{u.email}</TableCell>
+                        <TableCell className={s.nowrap}>{u.email}</TableCell>
                         <TableCell>{count(u.large_model_messages)}</TableCell>
                         <TableCell>{Math.round(u.share_of_cost * 100)}%</TableCell>
                       </TableRow>

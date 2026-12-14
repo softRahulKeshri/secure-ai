@@ -99,7 +99,7 @@ export default function EmployeesPage() {
                         {u.full_name}{self && ' (you)'}
                       </TableCellLayout>
                     </TableCell>
-                    <TableCell>{u.role === 'admin' ? <Badge appearance="filled" color="brand">Admin</Badge> : 'Employee'}</TableCell>
+                    <TableCell>{u.role === 'admin' ? <Badge appearance="filled" color="brand">Admin</Badge> : <Badge appearance="outline" color="informative">Employee</Badge>}</TableCell>
                     <TableCell><StatusBadge user={u} /></TableCell>
                     <TableCell>{when(u.last_login_at)}</TableCell>
                     <TableCell>

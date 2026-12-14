@@ -1,5 +1,5 @@
 // The chat box at the bottom: type, send or stop, pick a model
-import { Caption1, makeStyles, MessageBar, MessageBarActions, MessageBarBody, Button, tokens } from '@fluentui/react-components'
+import { makeStyles, MessageBar, MessageBarActions, MessageBarBody, Button, tokens } from '@fluentui/react-components'
 import { ChatInput, type EditorInputProps } from '@fluentui-copilot/react-copilot'
 import { useEffect, useRef } from 'react'
 import type { ModelChoice } from '../../../api/types'
@@ -12,6 +12,14 @@ const useStyles = makeStyles({
   composer: { padding: `${tokens.spacingVerticalS} ${tokens.spacingHorizontalXL} ${tokens.spacingVerticalL}` },
   col: { maxWidth: '760px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: tokens.spacingVerticalS },
   row: { display: 'flex', alignItems: 'center', gap: tokens.spacingHorizontalS, flexWrap: 'wrap', color: tokens.colorNeutralForeground3 },
+  // Copilot puts the send button on its own row under the text, so it sits low in a tall box.
+  // Here it shares the first row with the text and is centred against it; the character count keeps its row.
+  inputWrapper: {
+    gridTemplateColumns: 'auto minmax(0, 1fr) auto',
+    gridTemplateAreas: '"contentBefore input actions" "contentBefore attachments attachments" "contentBefore error error" "contentBefore count count"',
+    alignItems: 'center',
+  },
+  actions: { alignSelf: 'center' },
 })
 
 export type Problem = { intent: 'warning' | 'error' | 'info'; text: string; retry?: () => void }
@@ -72,10 +80,11 @@ export function Composer(p: Props) {
           isSending={p.sending}
           onStop={p.onStop}
           onSubmit={(_, d) => { if (!p.sending && d.value.trim()) p.onSend(d.value) }}
+          inputWrapper={{ className: s.inputWrapper }}
+          actions={{ className: s.actions }}
         />
         <div className={s.row}>
           <ModelPicker value={p.model} onChange={p.onModelChange} />
-          <Caption1>AI Dome hides personal details and checks every message.</Caption1>
         </div>
       </div>
     </div>
