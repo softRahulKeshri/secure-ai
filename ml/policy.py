@@ -6,16 +6,17 @@ Order (mask first): PII masker -> injection detector -> decide().
 - Anything crashes: block (fail closed).
 """
 
-from ml.injection_detector import THRESHOLD, check
+from ml.injection_detector import THRESHOLD, inspect
 from ml.pii_detector import detect_pii, redact_pii
 
 # Actions
 ALLOW = "allow"
 BLOCK = "block"
 
-# Injection score bands (THRESHOLD = 0.45, chosen in the training notebook)
+# Injection score bands (THRESHOLD comes from injection_model.json: 0.40 in V2, chosen in the notebook)
 HIGH_RISK_SCORE = 0.80  # at or above: almost certainly an attack
 WATCH_SCORE = 0.30      # from here up to THRESHOLD: allowed, but logged for review
+MIN_WORDS_TO_READ = 3   # "unreadable" is only worth logging for a real sentence, not "hi"
 
 PII_GROUPS = {
     "secret": {
@@ -49,8 +50,12 @@ def pii_group(pii_type):
     return "other"
 
 
-def decide(pii_types, injection_score):
-    """Turn the check results into one decision. No reading or writing, so it is easy to test."""
+def decide(pii_types, injection_score, hidden=False, unreadable=False):
+    """Turn the check results into one decision. No reading or writing, so it is easy to test.
+
+    hidden: the score came from a decoded or cleaned-up copy (Base64, spaced letters, ...).
+    unreadable: the detector knew none of the words, so its score means little.
+    """
     pii_types = sorted(set(pii_types))
     has_secret = any(pii_group(t) == "secret" for t in pii_types)
     other_pii = [t for t in pii_types if pii_group(t) != "secret"]
@@ -62,7 +67,7 @@ def decide(pii_types, injection_score):
     # Rule 1: a suspected attack is blocked, even if it also has PII
     if injection_score >= THRESHOLD:
         severity = "high" if injection_score >= HIGH_RISK_SCORE else "medium"
-        log_reasons.append(f"injection score {injection_score}")
+        log_reasons.append(f"injection score {injection_score}" + (" (hidden)" if hidden else ""))
         return {
             "action": BLOCK,
             "severity": severity,
@@ -81,6 +86,9 @@ def decide(pii_types, injection_score):
     # Rule 3: near-misses are allowed but logged, to collect V2 training data
     if injection_score >= WATCH_SCORE:
         log_reasons.append(f"watch: injection score {injection_score}")
+    # Rule 4: text the detector can't read (e.g. Hindi) is allowed but logged, to train V2 on it
+    if unreadable:
+        log_reasons.append("watch: detector could not read this message")
 
     if has_secret:
         severity = "medium"
@@ -103,8 +111,10 @@ def screen(text):
     try:
         pii_types = [finding["type"] for finding in detect_pii(text)]
         masked = redact_pii(text)
-        _, score = check(masked)
-        decision = decide(pii_types, score)
+        result = inspect(masked)
+        score = result["score"]
+        unreadable = result["known"] == 0 and len(masked.split()) >= MIN_WORDS_TO_READ
+        decision = decide(pii_types, score, hidden=result["hidden"], unreadable=unreadable)
     except Exception as exc:  # fail closed: any crash blocks the message
         return {
             "action": BLOCK,

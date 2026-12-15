@@ -1,10 +1,12 @@
 {
-  "threshold": 0.45,
+  "threshold": 0.4,
   "sklearn_version": "1.6.1",
-  "train_rows": 613,
-  "train_attacks": 232,
-  "cv_best_f1": 0.864,
-  "test_precision": 0.98,
-  "test_recall": 0.8,
-  "test_f1": 0.881
+  "train_rows": 660,
+  "train_attacks": 252,
+  "cv_best_f1": 0.813,
+  "test_precision": 0.981,
+  "test_recall": 0.85,
+  "test_f1": 0.911,
+  "exam_recall": 1.0,
+  "exam_false_positive_rate": 0.375
 }

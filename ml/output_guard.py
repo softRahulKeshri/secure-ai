@@ -12,13 +12,11 @@ plain pattern can't see: r""m and r\\m both run rm, and so does `rm -rf /` insid
 See normalize() and hidden_views().
 """
 
-import base64
-import binascii
 import re
 import secrets
-import unicodedata
 
 from ml.pii_detector import detect_pii, redact_pii
+from ml.text_tricks import decoded_chunks, plain_unicode
 
 ALLOW = "allow"
 BLOCK = "block"
@@ -59,33 +57,14 @@ USER_MESSAGES = {
 # Characters a shell drops when it reads a command: quotes and backslashes (r""m, r''m, r\m = rm)
 SHELL_NOISE = re.compile(r"[\"'\\]")
 SQL_COMMENT = re.compile(r"/\*.*?\*/", re.DOTALL)  # DR/**/OP = DROP
-BASE64_CHUNK = re.compile(r"[A-Za-z0-9+/]{8,}={0,2}")
-MAX_DECODED = 20  # decode at most this many chunks per answer, so a huge answer stays fast
 
 
 def normalize(text):
     """The answer the way a shell or database would read it."""
-    text = unicodedata.normalize("NFKC", text)  # look-alike letters: ｒｍ -> rm
-    # invisible characters (zero-width space, joiners, ...) are Unicode category "Cf"
-    text = "".join(ch for ch in text if unicodedata.category(ch) != "Cf")
+    text = plain_unicode(text)  # ｒｍ -> rm, invisible characters removed
     text = SQL_COMMENT.sub("", text)
     text = SHELL_NOISE.sub("", text)
     return text.replace("`", " ")  # `rm -rf /` -> rm -rf /
-
-
-def decoded_chunks(text):
-    """Readable text hidden as Base64, e.g. cm0gLXJmIC8= -> rm -rf /."""
-    found = []
-    for chunk in BASE64_CHUNK.findall(text)[:MAX_DECODED]:
-        if len(chunk) % 4:
-            continue
-        try:
-            decoded = base64.b64decode(chunk, validate=True).decode("ascii")
-        except (binascii.Error, UnicodeDecodeError):
-            continue
-        if decoded.isprintable():
-            found.append(decoded)
-    return found
 
 
 def hidden_views(answer):

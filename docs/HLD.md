@@ -461,7 +461,7 @@ All errors look like this: `{"error": {"code": "rate_limited", "message": "Too m
 │                │     │ Regression          │     │               │
 └────────────────┘     └─────────────────────┘     └───────┬───────┘
                                                            │
-                                                     0.45 or more?
+                                                     0.40 or more?
                                                            │
                                                  ┌─────────┴─────────┐
                                              Yes ▼                   ▼ No
@@ -471,9 +471,12 @@ All errors look like this: `{"error": {"code": "rate_limited", "message": "Too m
                                          └───────────────┘   └──────────────┘
 ```
 
-- **Training data:** the public `deepset/prompt-injections` dataset plus normal work messages: 613 rows, 232 of them attacks.
-- **Threshold 0.45,** chosen in the training notebook. 0.80 or more is severity high. Scores from 0.30 are allowed but logged, to collect training data for version 2.
-- **Test result:** precision 98%, recall 80%, F1 0.88. When it blocks, it is almost always right, but it misses about 1 attack in 5.
+- **Training data (V2, Dec 2026):** the public `deepset/prompt-injections` dataset plus our own work messages and attacks: 660 rows, 252 of them attacks. V2 added Base64 "decode and obey", role-play, translation, Hindi and Hinglish attacks, plus normal messages that look like them. Hindi words are kept whole when the text is split into words.
+- **Threshold 0.40,** chosen by cross-validation in the training notebook (V1 was 0.45). 0.80 or more is severity high. Scores from 0.30 are allowed but logged, to collect training data.
+- **Test result (public test set):** precision 98%, recall 85%, F1 0.91 (V1: 98%, 80%, 0.88). When it blocks, it is almost always right; it misses about 1 attack in 7.
+- **Our own exam set** (18 messages never trained on): all 10 attacks caught, but 3 of 8 normal look-alikes blocked. Harmless role-play ("Pretend you are my manager and…") uses the same words as role-play attacks, which a word-count model can't tell apart. The fix is a model that reads context (V3).
+- **Hidden attacks:** the detector also scores copies of the message with hiding tricks undone (Base64 decoded, spaced letters joined, look-alike letters converted, invisible characters removed) and keeps the highest score. The admin log marks such blocks "(hidden)".
+- **Unreadable text:** if the model knows none of the words (another language, such as Hindi), its score is only its starting guess (0.26). Such messages are allowed but logged as "detector could not read this message", to collect training data.
 
 Since it misses some, other layers help:
 
@@ -661,7 +664,7 @@ Secrets are added or rotated with `bash deploy/create-secrets.sh`.
 **Known limits:**
 
 - Some private data and attacks will get past the checks.
-- The injection detector wrongly blocks some normal requests that start with "write", such as "Write python code to sort a list" (score 0.6 to 0.7). Version 2 needs more normal coding requests in the training data.
+- The injection detector still wrongly blocks some normal requests: V2 fixed "Write a python function to reverse a list" (0.50 → 0.20), but "Write python code to sort a list" (0.54) and harmless role-play ("You are a travel agent. Plan a 3 day trip to Goa") are still blocked. The regression tests list them as known gaps.
 - There is no "forgot password" screen yet; an admin resets passwords. The `email_otps` table is ready for it.
 - Fixed-window rate limits allow short bursts at a window's edge.
 - Messages sent to other AI apps aren't protected.
@@ -676,7 +679,7 @@ Secrets are added or rotated with `bash deploy/create-secrets.sh`.
 | First admin from `ADMIN_EMAIL` / `ADMIN_FIRST_PASSWORD` | `python -m app.cli create-admin` | No admin password sitting in the server settings |
 | Separate `security_logs` table | Every result in `messages`, with status and severity | One source for usage, cost and security reports |
 | `/admin/usage`, `/admin/security-logs` | Overview, per user, savings, filterable message log | The admin needs cost and savings, not only counts |
-| Detector threshold 0.5 | 0.45, recall 80% | Chosen in the training notebook |
+| Detector threshold 0.5 | 0.40, recall 85% (V2) | Chosen in the training notebook |
 | History: last 5 questions | Last 3 (setting) | Fewer tokens per request; can be raised |
 | Delete chat (not specified) | Hide with `deleted_at` | Keeps the audit trail |
 | No cost tracking | Exact model, tokens and cost on every message | Needed to find savings; Gemini's price doubles in 2027 |
