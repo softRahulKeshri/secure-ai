@@ -18,6 +18,15 @@ cp .env.example .env   # then fill in the values
 cd frontend && npm ci && npm run dev               # web app on :5173
 ```
 
+## Tests
+
+```bash
+.venv/bin/python -m unittest -v    # allow/block regression suite in tests/, no database needed
+```
+
+Cases the checks get wrong today are listed as known gaps (`BLOCK_GAPS`, `ALLOW_GAPS`). They show as
+"expected failure"; once a fix makes one pass it shows as "unexpected success", so move it to the main list.
+
 ## Deploy (Google Cloud Run, Singapore)
 
 ```bash

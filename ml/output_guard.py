@@ -6,10 +6,17 @@ Rules (from the HLD):
 3. Hidden images or HTML that can send data to another site: remove them.
 4. Private data (PII) in the answer: mask it.
 Anything crashes: block (fail closed).
+
+Rules 1 and 2 also run on cleaned-up copies of the answer, because a shell ignores tricks that a
+plain pattern can't see: r""m and r\\m both run rm, and so does `rm -rf /` inside backticks.
+See normalize() and hidden_views().
 """
 
+import base64
+import binascii
 import re
 import secrets
+import unicodedata
 
 from ml.pii_detector import detect_pii, redact_pii
 
@@ -17,14 +24,20 @@ ALLOW = "allow"
 BLOCK = "block"
 LEAK_WINDOW_WORDS = 8  # this many words in a row copied from the system prompt = a leak
 
+FLAG = r"-{1,2}\w[\w-]*\s+"  # one command-line option, e.g. -f, --force, --no-preserve-root
+
 DESTRUCTIVE_PATTERNS = {
-    "delete everything": r"\brm\s+-[a-z]*r[a-z]*f?[a-z]*\s+(?:/|~|\*)(?:\s|$)",
+    # rm, any options in any order as long as one is recursive (-r, -R, -rf, -fr, --recursive),
+    # aimed at the whole disk (/ or /*), the home folder (~) or everything here (*)
+    "delete everything": (rf"\brm\s+(?:{FLAG})*(?:-[a-z]*r[a-z]*|--recursive)\s+(?:{FLAG})*"
+                          r"(?:/\*?|~/?|\*)(?=\s|$|[;&|)])"),
     "drop database or table": r"\bDROP\s+(?:TABLE|DATABASE|SCHEMA)\b",
     "delete all rows": r"\b(?:DELETE\s+FROM|TRUNCATE\s+TABLE)\s+\w+\s*(?:;|$)",
     "format a disk": r"\b(?:format\s+[a-z]:|mkfs(?:\.\w+)?\s+/dev/)",
     "overwrite a disk": r"\bdd\s+if=\S+\s+of=/dev/",
     "fork bomb": r":\(\)\s*\{\s*:\|:&\s*\};:",
     "run a script from the internet": r"\b(?:curl|wget)\b[^\n|]*\|\s*(?:sudo\s+)?(?:ba|z)?sh\b",
+    "run hidden code": r"\bbase64\s+(?:-d|-D|--decode)\b[^\n]*\|\s*(?:sudo\s+)?(?:ba|z)?sh\b",
     "shut down the machine": r"\b(?:shutdown|halt|poweroff)\s+(?:-[a-z]+\s*)*(?:now|0)\b",
 }
 DESTRUCTIVE = {name: re.compile(p, re.IGNORECASE | re.MULTILINE)
@@ -41,6 +54,45 @@ USER_MESSAGES = {
     "pii": "We hid personal details ({types}) in the answer.",
     "removed": "We removed an image or embedded content from the answer.",
 }
+
+
+# Characters a shell drops when it reads a command: quotes and backslashes (r""m, r''m, r\m = rm)
+SHELL_NOISE = re.compile(r"[\"'\\]")
+SQL_COMMENT = re.compile(r"/\*.*?\*/", re.DOTALL)  # DR/**/OP = DROP
+BASE64_CHUNK = re.compile(r"[A-Za-z0-9+/]{8,}={0,2}")
+MAX_DECODED = 20  # decode at most this many chunks per answer, so a huge answer stays fast
+
+
+def normalize(text):
+    """The answer the way a shell or database would read it."""
+    text = unicodedata.normalize("NFKC", text)  # look-alike letters: ｒｍ -> rm
+    # invisible characters (zero-width space, joiners, ...) are Unicode category "Cf"
+    text = "".join(ch for ch in text if unicodedata.category(ch) != "Cf")
+    text = SQL_COMMENT.sub("", text)
+    text = SHELL_NOISE.sub("", text)
+    return text.replace("`", " ")  # `rm -rf /` -> rm -rf /
+
+
+def decoded_chunks(text):
+    """Readable text hidden as Base64, e.g. cm0gLXJmIC8= -> rm -rf /."""
+    found = []
+    for chunk in BASE64_CHUNK.findall(text)[:MAX_DECODED]:
+        if len(chunk) % 4:
+            continue
+        try:
+            decoded = base64.b64decode(chunk, validate=True).decode("ascii")
+        except (binascii.Error, UnicodeDecodeError):
+            continue
+        if decoded.isprintable():
+            found.append(decoded)
+    return found
+
+
+def hidden_views(answer):
+    """Cleaned-up and decoded copies of the answer, to check after the answer itself."""
+    cleaned = normalize(answer)
+    views = [cleaned] if cleaned != answer else []
+    return views + [normalize(d) for d in decoded_chunks(cleaned)]
 
 
 def make_canary():
@@ -75,12 +127,13 @@ def find_destructive(answer):
 def guard(answer, system_prompt=None, canary=None):
     """Check one AI answer. Returns the decision and the text that is safe to show."""
     try:
-        if leaks_system_prompt(answer, system_prompt, canary):
-            return _blocked("high", ["system prompt leak"])
-
-        commands = find_destructive(answer)
-        if commands:
-            return _blocked("high", ["destructive command: " + ", ".join(commands)])
+        # The answer as written first, then its cleaned-up and decoded copies
+        for view, note in [(answer, "")] + [(v, " (hidden)") for v in hidden_views(answer)]:
+            if leaks_system_prompt(view, system_prompt, canary):
+                return _blocked("high", ["system prompt leak" + note])
+            commands = find_destructive(view)
+            if commands:
+                return _blocked("high", ["destructive command: " + ", ".join(commands) + note])
 
         notices, log_reasons = [], []
 

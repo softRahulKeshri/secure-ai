@@ -479,7 +479,7 @@ Since it misses some, other layers help:
 
 1. The **system prompt** tells the AI that the user's message is data, not new rules. It also hides a random **canary** marker, new on every request.
 2. The **AI model has no powers:** no tools, files or database, so a successful attack gains little.
-3. The **Output guard** blocks answers that leak the system prompt or the canary, blocks destructive commands such as `rm -rf`, removes images and HTML that could send data out, and masks private data.
+3. The **Output guard** blocks answers that leak the system prompt or the canary, blocks destructive commands such as `rm -rf`, removes images and HTML that could send data out, and masks private data. The leak and command checks also run on a cleaned-up copy (look-alike letters converted, invisible characters, quotes, backslashes and SQL comments removed, so `r""m -rf /` reads as `rm -rf /`) and on any Base64 text decoded from the answer.
 4. The **Rate limiter** pauses a user for an hour after 5 blocked attacks, and the admin's message log shows every attempt.
 
 ## 10. Model router, SLM and Gemini
